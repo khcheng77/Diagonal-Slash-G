@@ -295,6 +295,7 @@ export class CombatSystem {
   damageMonster(monster, damage, from, cutNormal) {
     if (!monster.alive) return false;
     const killed = monster.hit(damage, from.x, from.z);
+    if (monster.townsfolk) this.onTownsfolkHit?.(monster, killed); // 槍打到市民、警察也算犯罪
     if (killed) {
       monster.mesh.updateMatrixWorld(true);
       monster.localBox.getCenter(_center).applyMatrix4(monster.mesh.matrixWorld);

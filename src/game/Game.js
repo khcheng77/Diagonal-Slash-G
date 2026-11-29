@@ -40,6 +40,10 @@ import { GuildSystem } from '../systems/GuildSystem.js';
 import { CitySystem } from '../systems/CitySystem.js';
 import { TownsfolkSystem } from '../systems/TownsfolkSystem.js';
 import { WantedSystem } from '../systems/WantedSystem.js';
+import { WeaponSystem } from '../systems/WeaponSystem.js';
+import { GunInput } from '../input/GunInput.js';
+import { WeaponBar } from '../ui/WeaponBar.js';
+import { IllegalShop } from './IllegalShop.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -169,20 +173,30 @@ export class Game {
     this.minimap = new Minimap();
     this.combat.damageMultiplier = () => this.companions.playerDamageMultiplier();
     this.combat.onAllyHit = (killed) => this.sfx.play(killed ? 'slice' : 'hit');
-    this.shops = new ShopSystem(this.scene, () => this.openShop());
+    this.shops = new ShopSystem(this.scene, (shop) => this.openShop(shop));
     this.chapels = new ChapelSystem(this.scene); // 教堂周邊回血
     // 倒下後在起始村莊的冒險者公會醒來
     this.guild = new GuildSystem(this.scene);
     this.city = new CitySystem(this.scene); // 城牆內的範圍、城門、市政府
     this._createTownsfolk(assets.characters ?? null); // 市民、警察與通緝
+    this._createWeapons(); // 槍械（在非法商店買）
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
     this.death = null;
     this.shopMenu = new ShopMenu({
-      onBuy: (kind) => this.buyCompanion(kind),
+      onBuy: (id, action) => this.shop.buy(id, action),
+      onTab: (tab) => this.shop.setTab(tab),
       onClose: () => this.closeShop(),
-      describe: (kind, level) => this.describeCompanion(kind, level),
+    });
+    this.shop = new IllegalShop({
+      menu: this.shopMenu,
+      economy: this.economy,
+      weapons: this.weapons,
+      companions: this.companions,
+      describeCompanion: (kind, level) => this.describeCompanion(kind, level),
+      describeWeapon: (key) => this.describeWeapon(key),
+      feedback: { sfx: this.sfx, banner: this.banner, save: () => this.saveNow() },
     });
 
     // 存檔與暫停
@@ -259,6 +273,7 @@ export class Game {
     this.economy.gold = p.gold;
     this.economy.debt = p.debt ?? 0;
     this.companions.restore(p.companions, p.downed);
+    this.weapons.restore(p.weapons, p.weapon);
     return true;
   }
 
@@ -277,6 +292,7 @@ export class Game {
       debt: this.economy.debt,
       companions: this.companions.levels,
       downed: this.companions.downedKinds,
+      ...this.weapons.serialize(), // weapons、weapon（選填）
       x: pos.x,
       z: pos.z,
     });
@@ -320,13 +336,13 @@ export class Game {
 
   // ---------- 商店 ----------
 
-  openShop() {
+  openShop(shop) {
     if (this.paused) return;
     this.paused = true;
     this.loop.stop();
     this.saveNow();
     this.sfx.play('shop');
-    this.shopMenu.open(this._shopState());
+    this.shop.open(shop);
   }
 
   closeShop() {
@@ -334,44 +350,17 @@ export class Game {
     this.shopMenu.close();
     this.paused = false;
     this.input.keyboard.down.clear();
+    this.gunInput.clear(); // 關選單的那一下不要變成開槍
     this.loop.start();
   }
 
-  _shopState() {
-    return {
-      gold: this.economy.gold,
-      items: Object.keys(config.companions.types).map((kind) => ({
-        kind,
-        level: this.companions.levelOf(kind),
-        price: this.companions.priceOf(kind),
-        downed: this.companions.isDowned(kind),
-        revivePrice: this.companions.revivePriceOf(kind),
-      })),
-    };
-  }
-
-  buyCompanion(kind) {
-    const name = config.companions.types[kind].name;
-    // 倒下的同伴：付費復活
-    if (this.companions.isDowned(kind)) {
-      if (!this.economy.spend(this.companions.revivePriceOf(kind))) return this.sfx.play('denied');
-      this.companions.revive(kind);
-      this.sfx.play('revive');
-      this.saveNow();
-      this.shopMenu.render(this._shopState());
-      this.banner.show(`${name} 復活了！`);
-      return;
-    }
-    const price = this.companions.priceOf(kind);
-    if (price == null || !this.economy.spend(price)) {
-      this.sfx.play('denied');
-      return;
-    }
-    const level = this.companions.hireOrUpgrade(kind);
-    this.sfx.play('buy');
-    this.saveNow();
-    this.shopMenu.render(this._shopState());
-    this.banner.show(level === 1 ? `${name} 加入隊伍！` : `${name} 升到 Lv ${level}`);
+  /** 商店裡的武器說明（目前等級的傷害） */
+  describeWeapon(key) {
+    const d = config.weapons.types[key];
+    const dmg = this.progression.gunDamage(d.damage).toFixed(1);
+    const per = d.pellets > 1 ? `每顆 ${dmg} × ${d.pellets}` : `傷害 ${dmg}`;
+    const blast = d.blastRadius ? `，爆炸範圍 ${d.blastRadius}m` : '';
+    return `${per}${blast}，射程 ${d.range}m，每秒 ${(1 / d.cooldown).toFixed(1)} 發`;
   }
 
   /** 商店裡顯示的能力說明（某職業在某等級） */
@@ -464,6 +453,7 @@ export class Game {
     );
     this.director.fixedUpdate(dt);
     this._updateTownsfolk(dt);
+    this.weapons.fixedUpdate(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
     this.shops.fixedUpdate(dt, this.player);
@@ -509,6 +499,38 @@ export class Game {
     this.combat.townsfolk = t;
     this.combat.onTownsfolkHit = (person, killed) => this.onTownsfolkHit(person, killed);
     this.combat.onTownsfolkKill = (person, plane) => this.onTownsfolkKill(person, plane);
+  }
+
+  _createWeapons() {
+    this.gunInput = new GunInput(this.renderer.domElement);
+    this.weapons = new WeaponSystem({
+      scene: this.scene,
+      camera: this.camera,
+      player: this.player,
+      progression: this.progression,
+      combat: this.combat,
+      spawner: this.spawner,
+      townsfolk: this.townsfolk,
+      walls: this.walls,
+      buildings: this.buildings,
+      chunks: this.chunks,
+      dust: this.dust,
+      sfx: this.sfx,
+      cameraFollow: this.cameraFollow,
+    });
+    // 在城裡開槍、爆炸：附近的市民嚇跑（打到人才算犯罪）
+    this.weapons.onShot = (x, z) => {
+      if (this.city.inside(x, z) && this.townsfolk.panic(x, z, config.weapons.panicRadius) > 0) this.sfx.play('scream');
+    };
+    this.weapons.onEmpty = (msg) => {
+      if (this.playTime - (this._emptyNoticeAt ?? -Infinity) < 4) return;
+      this._emptyNoticeAt = this.playTime;
+      this.banner.show(msg, ['去非法商店買子彈，或換回劍'], 'red');
+    };
+    this.weaponBar = new WeaponBar({
+      onCycle: (dir) => !this.paused && this.weapons.cycle(dir),
+      onSelect: (key) => !this.paused && this.weapons.select(key),
+    });
   }
 
   /** 砍到市民或警察：通緝、附近的市民逃跑 */
@@ -766,6 +788,7 @@ export class Game {
     this.director.onPlayerDeath(hadBoss);
     this.companions.regroup();
     this.townsfolk.clear(); // 醒來的地方重新生成市民（警察也撤走）
+    this.weapons.clear();
     this.chunks.update(player.position.x, player.position.z, true);
     player.render(1);
     this.cameraFollow.snap(player.object.position);
@@ -798,6 +821,7 @@ export class Game {
     this.projectiles.render(alpha);
     this.companions.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.townsfolk.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
+    this.weapons.render(alpha, frameDt);
     this.shops.render(frameDt);
     this.chapels.render(frameDt);
     this.waterways.update(frameDt);
@@ -813,14 +837,19 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
 
     // 判定使用這一幀已更新的矩陣；擊殺產生的切片下一幀出現（倒下中不能斬擊）
-    if (this.death) this.slashInput.consumeSegments();
-    else this.combat.update();
+    if (this.death) {
+      this.slashInput.consumeSegments();
+      this.gunInput.consumeTaps();
+    } else {
+      this.combat.update();
+      this.weapons.handleInput(this.gunInput, performance.now() / 1000); // 點擊開槍（同樣用這一幀的矩陣）
+    }
     this._renderFade();
     this.trail.render();
 
     this.goldPopups.update(frameDt, this.camera);
     const shop = this.shops.nearest(this.player.position);
-    this.compass.update('shop', shop && { ...shop, label: '商店' });
+    this.compass.update('shop', shop && { ...shop, label: config.shop.label });
     this.compass.update('city', this.city.guide(this.player.position));
     const chapel = this.chapels.nearest(this.player.position);
     this.compass.update('chapel', chapel && !this.chapels.playerInside ? { ...chapel, label: '教堂' } : null);
@@ -843,6 +872,7 @@ export class Game {
       wanted: { stars: this.wanted.stars, max: config.wanted.maxStars, seen: this.wanted.seen, flash: this.wanted.flash > 0 },
     });
     this.bossBar.update(boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null);
+    this.weaponBar.update({ current: this.weapons.current, ammo: this.weapons.ammo(), ownsGun: Object.keys(this.weapons.owned).length > 1 });
   }
 
   onResize() {

@@ -56,6 +56,11 @@ export class Progression {
     };
   }
 
+  /** 槍械傷害：斬擊傷害 × 武器的 damage 倍率（槍跟著等級一起變強） */
+  gunDamage(factor, level = this.level) {
+    return this.slashStats(level).damage * factor;
+  }
+
   /** 警察的血量：同等級怪物血量 × hpFactor */
   policeHp(level = this.level) {
     return this.difficulty(level).monsterHp * config.townsfolk.police.hpFactor;

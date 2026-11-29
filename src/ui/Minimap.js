@@ -5,7 +5,7 @@ import { footprints } from '../game/villageTemplates.js';
 
 /**
  * 小地圖：城牆（圓圈＋城門）、河流（藍）、道路（土黃）、房子（小方塊；目前所在的區比較亮，區名寫在下方）、
- * 市政府、教堂、區域魔王巢穴（紅色菱形；開戰中閃爍、擊敗後變灰）與玩家（朝向箭頭）。
+ * 市政府、非法商店（金色圓點）、教堂、區域魔王巢穴（紅色菱形；開戰中閃爍、擊敗後變灰）與玩家（朝向箭頭）。
  * 鏡頭方位固定（畫面上方 = 世界 -z），所以地圖不用旋轉：世界 x → 右、世界 z → 下。
  * 城市是靜態的，先畫在離屏 canvas（進出各區時重畫）；每 updateInterval 秒只重畫巢穴與玩家標記。
  * 不攔截指標事件（手機上蓋在斬擊區也不影響操作）。
@@ -156,6 +156,18 @@ export class Minimap {
     ctx.rect(hx - hs / 2, hy - hs / 2, hs, hs);
     ctx.fill();
     ctx.stroke();
+    // 非法商店：金色圓點
+    const sr = Math.max(2.2, s / 60);
+    ctx.fillStyle = m.shopColor;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.lineWidth = 1;
+    for (const shop of config.shop.locations) {
+      const [x, y] = this._toMap(shop.x, shop.z);
+      ctx.beginPath();
+      ctx.arc(x, y, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     // 目前所在的區名：寫在地圖上緣
     if (currentVillage) {
       ctx.lineWidth = 3;

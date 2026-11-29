@@ -13,11 +13,15 @@ const CITY = {
 const PINE = { x: 190, z: -250 }; // 松林區中心（原松林村）
 const VALE = { x: -210, z: -230 }; // 河谷區中心（原河谷村）
 
-// 商店小屋位置（不可破壞）。地形會在這些位置自動整平（見 terrain.flatZones）
+// 非法商店（不可破壞的小屋）。地形會在這些位置自動整平（見 terrain.flatZones）。
+// 每間店的價格都不一樣：priceFactor 是整體倍率，另外每樣商品再依店家浮動（shop.priceJitter）。
+// 後兩間是 6c 加的：放在街屋之間的空地（沒有重跑 plan-city，重跑的話街屋會重新排）
 const SHOP_LOCATIONS = [
-  { x: 14, z: -32, rot: 0 }, // 晨風區北側
-  { x: PINE.x + 8, z: PINE.z + 17, rot: 0 }, // 松林區南側
-  { x: VALE.x - 6, z: VALE.z - 17, rot: 0 }, // 河谷區北側
+  { x: 14, z: -32, rot: 0, name: '老鼠窩黑市', priceFactor: 1 }, // 晨風區北側
+  { x: PINE.x + 8, z: PINE.z + 17, rot: 0, name: '松林走私站', priceFactor: 0.9 }, // 松林區南側
+  { x: VALE.x - 6, z: VALE.z - 17, rot: 0, name: '河谷地下兵器行', priceFactor: 1.15 }, // 河谷區北側
+  { x: -11, z: -380, rot: 0, name: '北門贓物店', priceFactor: 0.8 }, // 北門坊：最便宜，但離出生點最遠
+  { x: 130, z: -107, rot: 0, name: '東門軍火商', priceFactor: 1.05 }, // 東門坊
 ];
 
 /** 把相對於村莊中心的配置換成世界座標：[種類, x, z, 旋轉] */
@@ -735,6 +739,105 @@ export const config = {
     },
   },
 
+  // 槍械（6c）：在非法商店購買，子彈另外買。點擊／輕觸畫面上的目標就朝那裡開火（拖曳仍然是斬擊）。
+  // 傷害 = 玩家斬擊傷害 × damage（Progression.gunDamage），所以槍跟著等級一起變強。
+  weapons: {
+    order: ['sword', 'pistol', 'shotgun', 'smg', 'rocket'], // 切換順序
+    types: {
+      sword: { name: '劍', icon: '🗡', desc: '拖曳／滑動斬擊（永遠可以用）' },
+      pistol: {
+        name: '手槍',
+        icon: '🔫',
+        desc: '單發、射程中等',
+        price: 150,
+        ammo: 24, // 買槍附的子彈
+        ammoPack: 24, // 一盒子彈
+        ammoPrice: 30,
+        cooldown: 0.35, // 兩發之間至少幾秒
+        damage: 0.8,
+        pellets: 1,
+        spread: 0.015, // 散布（弧度）
+        speed: 80, // 子彈速度（公尺／秒）
+        range: 40,
+        sound: 'pistol',
+      },
+      shotgun: {
+        name: '霰彈槍',
+        icon: '💥',
+        desc: '一次 7 顆彈丸、近距離威力大',
+        price: 380,
+        ammo: 12,
+        ammoPack: 12,
+        ammoPrice: 45,
+        cooldown: 0.85,
+        damage: 0.5, // 每顆彈丸
+        pellets: 7,
+        spread: 0.14,
+        speed: 70,
+        range: 18,
+        sound: 'shotgun',
+      },
+      smg: {
+        name: '衝鋒槍',
+        icon: '🔥',
+        desc: '按住不放連發',
+        price: 560,
+        ammo: 90,
+        ammoPack: 90,
+        ammoPrice: 60,
+        cooldown: 0.09,
+        damage: 0.35,
+        pellets: 1,
+        spread: 0.06,
+        speed: 85,
+        range: 32,
+        auto: true,
+        sound: 'smg',
+      },
+      rocket: {
+        name: '火箭筒',
+        icon: '🚀',
+        desc: '飛得慢、爆炸範圍傷害',
+        price: 1200,
+        ammo: 4,
+        ammoPack: 4,
+        ammoPrice: 160,
+        cooldown: 1.3,
+        damage: 4, // 爆炸範圍內每個目標
+        pellets: 1,
+        spread: 0,
+        speed: 26,
+        range: 60,
+        blastRadius: 4.5,
+        rocket: true,
+        sound: 'rocket',
+      },
+    },
+    // 點擊判定：按下到放開不超過 tapMaxTime 秒、移動不超過 tapMaxMove px 才算點擊（否則是斬擊）
+    tapMaxTime: 0.3,
+    tapMaxMove: 14,
+    autoHoldDelay: 0.12, // 連發武器：按住不動超過這麼久就開始連發
+    aimPadding: 30, // 點在目標投影框外這麼多 px 內也算瞄準它
+    muzzleHeight: 1.35, // 槍口高度（從腳底算）
+    muzzleForward: 0.5,
+    aimTime: 0.6, // 開槍後主角面向目標多久（之後才轉回移動方向）
+    hitRadius: 0.3, // 子彈的判定半徑（加在目標半徑上）
+    maxBullets: 96,
+    tracerLength: 1.8,
+    tracerWidth: 0.06,
+    tracerColor: '#ffe9a0',
+    rocketColor: '#5a6a48',
+    rocketFlameColor: '#ffb040',
+    flashColor: '#fff2b0',
+    flashTime: 0.06,
+    flashSize: 0.9,
+    blastColor: '#ff9a3c',
+    blastTime: 0.35,
+    blastTrauma: 0.6, // 爆炸時畫面震動
+    shotTrauma: 0.08,
+    panicRadius: 22, // 在城裡開槍：這個距離內的市民嚇跑（開槍本身不算犯罪，打到人才算）
+  },
+
   // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）
   city: {
     ...CITY,
@@ -834,6 +937,7 @@ export const config = {
     cityColor: 'rgba(150, 140, 110, 0.35)', // 城牆內
     gateColor: '#f6ecd2',
     hallColor: '#ffd9a0', // 市政府
+    shopColor: '#ffd34d', // 非法商店
     labelColor: '#f6ecd2',
     playerColor: '#7fd3ff',
     riverColor: '#4f9fd8',
@@ -946,6 +1050,8 @@ export const config = {
 
   shop: {
     locations: SHOP_LOCATIONS,
+    priceJitter: 0.2, // 每樣商品在每間店的價格再隨機浮動 ±20%（固定種子，每次都一樣）
+    label: '非法商店', // 指引箭頭
     triggerRadius: 1.8, // 走到門口這個距離內就進入商店
     doorOffset: 3.2, // 觸發點在小屋正面前方多遠（公尺）
     markerHeight: 7.5, // 屋頂上金幣標記的高度

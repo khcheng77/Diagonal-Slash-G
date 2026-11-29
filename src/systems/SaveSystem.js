@@ -44,11 +44,18 @@ export function loadProgress() {
     }
   }
   const downed = Array.isArray(d.downed) ? d.downed.filter((k) => companions[k]) : [];
+  // 選填：持有的槍與子彈數、目前的武器（6c）
+  const weapons = {};
+  if (d.weapons && typeof d.weapons === 'object') {
+    for (const [k, n] of Object.entries(d.weapons)) if (config.weapons.types[k] && k !== 'sword' && isNum(n)) weapons[k] = Math.max(0, Math.floor(n));
+  }
   return {
     gold: isNum(d.gold) ? Math.max(0, Math.floor(d.gold)) : 0,
     debt: isNum(d.debt) ? Math.max(0, Math.floor(d.debt)) : 0, // 選填：欠下的修繕費
     companions,
     downed,
+    weapons,
+    weapon: typeof d.weapon === 'string' ? d.weapon : 'sword',
     level: Math.min(Math.max(Math.floor(d.level), 1), config.progression.maxLevel),
     xp: Math.max(0, d.xp),
     totalXp: Math.max(0, d.totalXp),

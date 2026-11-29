@@ -97,6 +97,12 @@ export class Player {
     this.attackAnim = 0;
   }
 
+  /** 開槍：接下來 time 秒面向 yaw（不管移動方向） */
+  aimAt(yaw, time) {
+    this.aimYaw = yaw;
+    this.aimTimer = time;
+  }
+
   /** 瞬間移動（不插值），面向 yaw */
   placeAt(x, z, yaw = this.yaw) {
     this.position.set(x, heightAt(x, z), z);
@@ -182,9 +188,12 @@ export class Player {
     this.position.z = THREE.MathUtils.clamp(this.position.z, -b, b);
     this.position.y = heightAt(this.position.x, this.position.z);
 
-    // 面向移動方向
+    // 面向移動方向（剛開過槍時改面向目標）
     const speed = Math.hypot(this.velocity.x, this.velocity.z);
-    if (speed > 0.1) {
+    this.aimTimer = Math.max(0, (this.aimTimer ?? 0) - dt);
+    if (this.aimTimer > 0) {
+      this.yaw += shortestAngle(this.yaw, this.aimYaw) * dampFactor(p.turnSpeed * 2, dt);
+    } else if (speed > 0.1) {
       const targetYaw = Math.atan2(this.velocity.x, this.velocity.z);
       this.yaw += shortestAngle(this.yaw, targetYaw) * dampFactor(p.turnSpeed, dt);
     }

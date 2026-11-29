@@ -831,3 +831,117 @@ body {
 .hud.healing .bar.hp .bar-fill {
   filter: saturate(0.6) brightness(1.25) hue-rotate(80deg);
 }
+
+/* ---------- 武器按鈕（6c） ---------- */
+.weapon-bar {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 11;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 10px;
+  border: 2px solid rgba(232, 214, 170, 0.8);
+  border-radius: 14px;
+  background: rgba(30, 24, 16, 0.72);
+  color: #f6ecd2;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.weapon-bar.visible {
+  display: flex;
+}
+
+.weapon-bar:active {
+  transform: scale(0.95);
+}
+
+.weapon-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.weapon-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.weapon-name {
+  font-size: 14px;
+}
+
+.weapon-ammo {
+  font-style: normal;
+  font-size: 12px;
+  color: #ffe08a;
+}
+
+.weapon-bar.empty .weapon-ammo {
+  color: #ff8a80;
+}
+
+.weapon-hint {
+  font-size: 10px;
+  opacity: 0.6;
+  margin-left: 2px;
+}
+
+/* 手機：同伴血條在右下角，武器按鈕放在它上方 */
+@media (max-width: 640px) {
+  .weapon-bar {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 128px);
+    padding: 6px 10px 6px 8px;
+  }
+}
+
+/* 商店分頁（同伴／武器） */
+.shop-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.shop-tab {
+  flex: 1;
+  padding: 8px 6px;
+  border: 2px solid #b8ab96;
+  border-radius: 10px;
+  background: rgba(107, 74, 43, 0.06);
+  color: #5a4a36;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shop-tab.active {
+  background: #e8c27a;
+  border-color: #6b4a2b;
+  color: #2a2116;
+}
+
+.shop-subtitle {
+  margin: -4px 0 4px;
+  font-size: 12px;
+  color: #7a6a54;
+}
+
+.shop-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  flex: none;
+}
+
+.shop-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

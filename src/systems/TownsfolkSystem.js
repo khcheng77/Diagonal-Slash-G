@@ -161,13 +161,13 @@ export class TownsfolkSystem {
 
   // ---------- 行為 ----------
 
-  /** 附近有人行兇：範圍內的市民逃跑 */
-  panic(x, z) {
+  /** 附近有人行兇或開槍：範圍內的市民逃跑；回傳新嚇到幾位 */
+  panic(x, z, radius = config.townsfolk.citizens.panicRadius) {
     const c = config.townsfolk.citizens;
     let scared = 0;
     for (const p of this.people) {
       if (p.role !== 'citizen' || !p.alive) continue;
-      if (Math.hypot(p.position.x - x, p.position.z - z) > c.panicRadius) continue;
+      if (Math.hypot(p.position.x - x, p.position.z - z) > radius) continue;
       if (p.state !== 'flee') scared++;
       p.state = 'flee';
       p.stateTimer = c.fleeTime * rand(0.8, 1.2);

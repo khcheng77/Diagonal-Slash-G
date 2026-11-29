@@ -22,7 +22,7 @@ export class ShopSystem {
       // 小屋正面朝建築區域的 +z；觸發點在門前
       const door = new THREE.Vector3(Math.sin(rot), 0, Math.cos(rot)).multiplyScalar(s.doorOffset).add(new THREE.Vector3(loc.x, 0, loc.z));
       door.y = heightAt(door.x, door.z);
-      return { id: i, x: loc.x, z: loc.z, door };
+      return { id: i, x: loc.x, z: loc.z, door, name: loc.name, priceFactor: loc.priceFactor ?? 1 };
     });
 
     // 金幣標記：所有商店共用一個 InstancedMesh

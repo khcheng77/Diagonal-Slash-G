@@ -223,6 +223,33 @@ export class Sfx {
 
 /** 各音效的配方 */
 const SOUNDS = {
+  // 槍械（6c）
+  pistol: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 2600, f1: 600, dur: 0.14, gain: 0.32 });
+    s.tone(t, { type: 'square', f0: 180, f1: 60, dur: 0.08, gain: 0.12, filter: { type: 'lowpass', f0: 900 } });
+  },
+  shotgun: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 1800, f1: 300, dur: 0.32, gain: 0.45 });
+    s.tone(t, { type: 'square', f0: 120, f1: 40, dur: 0.16, gain: 0.16, filter: { type: 'lowpass', f0: 700 } });
+    s.tone(t + 0.28, { type: 'triangle', f0: 900, f1: 700, dur: 0.05, gain: 0.06 }); // 上膛
+  },
+  smg: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 3000, f1: 900, dur: 0.07, gain: 0.22 });
+    s.tone(t, { type: 'square', f0: 220, f1: 90, dur: 0.04, gain: 0.08, filter: { type: 'lowpass', f0: 1200 } });
+  },
+  rocket: (s, t) => {
+    s.hiss(t, { f0: 300, f1: 1600, q: 0.7, dur: 0.5, gain: 0.3, attack: 0.03 });
+    s.tone(t, { type: 'sawtooth', f0: 90, f1: 60, dur: 0.3, gain: 0.08, filter: { type: 'lowpass', f0: 600 } });
+  },
+  explosion: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 1200, f1: 120, dur: 0.9, gain: 0.55, attack: 0.01 });
+    s.tone(t, { type: 'sine', f0: 90, f1: 30, dur: 0.7, gain: 0.35 });
+  },
+  empty: (s, t) => s.tone(t, { type: 'square', f0: 1400, f1: 1200, dur: 0.03, gain: 0.08 }),
+  equip: (s, t) => {
+    s.tone(t, { type: 'triangle', f0: 700, f1: 600, dur: 0.04, gain: 0.08 });
+    s.tone(t + 0.07, { type: 'triangle', f0: 1000, f1: 900, dur: 0.04, gain: 0.08 });
+  },
   // 市民尖叫（受驚逃跑）
   scream: (s, t) => {
     s.tone(t, { type: 'sawtooth', f0: 900, f1: 1300, dur: 0.12, gain: 0.05, filter: { type: 'bandpass', f0: 1400 } });
