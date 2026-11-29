@@ -223,6 +223,20 @@ export class Sfx {
 
 /** 各音效的配方 */
 const SOUNDS = {
+  // 市民尖叫（受驚逃跑）
+  scream: (s, t) => {
+    s.tone(t, { type: 'sawtooth', f0: 900, f1: 1300, dur: 0.12, gain: 0.05, filter: { type: 'bandpass', f0: 1400 } });
+    s.tone(t + 0.1, { type: 'sawtooth', f0: 1300, f1: 700, dur: 0.35, gain: 0.05, filter: { type: 'bandpass', f0: 1200 } });
+  },
+  // 警哨：被通緝／星數增加
+  whistle: (s, t) => {
+    [0, 0.22].forEach((d) => s.tone(t + d, { type: 'sine', f0: 2600, f1: 2450, dur: 0.16, gain: 0.12 }));
+  },
+  // 被逮捕：低沉的兩聲
+  busted: (s, t) => {
+    s.tone(t, { type: 'square', f0: 330, f1: 320, dur: 0.22, gain: 0.1, filter: { type: 'lowpass', f0: 1400 } });
+    s.tone(t + 0.26, { type: 'square', f0: 220, f1: 200, dur: 0.45, gain: 0.1, filter: { type: 'lowpass', f0: 1200 } });
+  },
   // 村民修好建築／牆：木槌敲三下
   repair: (s, t) => {
     [0, 0.16, 0.32].forEach((d, i) => {

@@ -38,6 +38,8 @@ import { ShopSystem } from '../systems/ShopSystem.js';
 import { CompanionSystem } from '../systems/CompanionSystem.js';
 import { GuildSystem } from '../systems/GuildSystem.js';
 import { CitySystem } from '../systems/CitySystem.js';
+import { TownsfolkSystem } from '../systems/TownsfolkSystem.js';
+import { WantedSystem } from '../systems/WantedSystem.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -172,6 +174,7 @@ export class Game {
     // 倒下後在起始村莊的冒險者公會醒來
     this.guild = new GuildSystem(this.scene);
     this.city = new CitySystem(this.scene); // 城牆內的範圍、城門、市政府
+    this._createTownsfolk(assets.characters ?? null); // 市民、警察與通緝
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -460,6 +463,7 @@ export class Game {
       this.director.hurt(target, damage, from.x, from.z),
     );
     this.director.fixedUpdate(dt);
+    this._updateTownsfolk(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
     this.shops.fixedUpdate(dt, this.player);
@@ -480,6 +484,69 @@ export class Game {
     this.slices.fixedUpdate(dt);
     this.buildings.fixedUpdate(dt);
     this.walls.fixedUpdate(dt);
+  }
+
+  // ---------- 市民、警察與通緝 ----------
+
+  _createTownsfolk(models) {
+    this.wanted = new WantedSystem();
+    const t = new TownsfolkSystem({ scene: this.scene, city: this.city, progression: this.progression, wanted: this.wanted, models });
+    t.isBlocked = (x, z) => this.buildings.isBlocked(x, z);
+    t.resolve = (p) => {
+      const r = p.role === 'police' ? config.townsfolk.police.radius : config.townsfolk.citizens.radius;
+      this.buildings.resolveCircle(p.position, r);
+      this.chunks.resolveCircle(p.position, r);
+      resolveWater(p.position, p.prevPosition, r);
+      this.walls.resolve(p.position, p.prevPosition, r, 'ally'); // 和玩家一樣走城門
+    };
+    t.wallBlocks = (ax, az, bx, bz, who) => this.walls.blocks(ax, az, bx, bz, who);
+    t.hurtPlayer = (damage, x, z) => this.director.hurt(this.player, damage, x, z);
+    t.shoot = (from, to, damage) => {
+      this.projectiles.fire(from, to, damage);
+      this.sfx.play('bow');
+    };
+    this.townsfolk = t;
+    this.combat.townsfolk = t;
+    this.combat.onTownsfolkHit = (person, killed) => this.onTownsfolkHit(person, killed);
+    this.combat.onTownsfolkKill = (person, plane) => this.onTownsfolkKill(person, plane);
+  }
+
+  /** 砍到市民或警察：通緝、附近的市民逃跑 */
+  onTownsfolkHit(person, killed) {
+    const kind = person.role === 'police' ? (killed ? 'killPolice' : 'hitPolice') : killed ? 'killCitizen' : 'hitCitizen';
+    const first = !this.wanted.active;
+    if (this.wanted.crime(kind)) {
+      this.sfx.play('whistle');
+      if (first) this.banner.show('被通緝了！', ['警察出動追捕', '躲開警察的視線，通緝就會慢慢降低'], 'red');
+    }
+    if (this.townsfolk.panic(person.position.x, person.position.z) > 0) this.sfx.play('scream');
+  }
+
+  /** 市民或警察被砍倒：切成兩半、掉金幣（不給經驗） */
+  onTownsfolkKill(person, plane) {
+    if (plane) {
+      if (person.anim) this.slices.sliceAnimated(person.anim, person.velocity, plane, person.tint);
+      else this.slices.slice(person.body, plane, person.velocity, person.tint);
+    }
+    this.townsfolk.remove(person);
+    const tc = config.townsfolk;
+    const [lo, hi] = tc.citizens.goldDrop;
+    const gold = person.role === 'police' ? tc.police.goldDrop : lo + Math.floor(Math.random() * (hi - lo + 1));
+    if (gold > 0) {
+      this.economy.add(gold);
+      this.goldPopups.show(person.position.clone().setY(person.position.y + 1.9), gold);
+    }
+  }
+
+  /** 每步：市民與警察、通緝星數 */
+  _updateTownsfolk(dt) {
+    const seen = this.townsfolk.fixedUpdate(dt, this.player);
+    const p = this.player.position;
+    const change = this.wanted.update(dt, seen && !this.player.dead, this.city.inside(p.x, p.z));
+    if (change === 'cleared') {
+      this.banner.show('通緝解除', ['警察不再追你了']);
+      this.sfx.play('revive');
+    }
   }
 
   onSlashHit(killed, monster) {
@@ -646,7 +713,8 @@ export class Game {
 
   /** 倒下：播放倒地動作、畫面漸暗，之後在最近的村莊醒來（等級、經驗、金幣都保留）。 */
   onPlayerDeath() {
-    this.death = { phase: 'out', t: 0, hadBoss: !!this.spawner.boss, respawn: this._nearestRespawn(this.player.position) };
+    // 通緝中倒下 = 被逮捕：醒來時付罰款、通緝解除
+    this.death = { phase: 'out', t: 0, hadBoss: !!this.spawner.boss, respawn: this._nearestRespawn(this.player.position), busted: this.wanted.active };
     this.player.dead = true;
     this.player.velocity.set(0, 0, 0);
     this.sfx.play('down');
@@ -661,13 +729,22 @@ export class Game {
     d.t += dt;
     if (d.phase === 'out' && d.t >= r.fadeOut) {
       this._respawnAt(d.respawn, d.hadBoss);
+      if (d.busted) {
+        d.fine = this.wanted.bust();
+        const pos = this.player.position.clone().setY(this.player.position.y + 2);
+        this.economy.charge(d.fine);
+        this.goldPopups.show(pos, -d.fine);
+      }
       d.phase = 'hold';
       d.t = 0;
     } else if (d.phase === 'hold' && d.t >= r.hold) {
       d.phase = 'in';
       d.t = 0;
       const where = d.respawn.place ? `${d.respawn.village}的${d.respawn.place}` : d.respawn.village;
-      this.banner.show(`在${where}醒來了`, ['等級、經驗與金幣都保留']);
+      if (d.fine !== undefined) {
+        this.banner.show('被逮捕了！', [`罰款 ${d.fine} 金幣`, '通緝已解除'], 'red');
+        this.sfx.play('busted');
+      } else this.banner.show(`在${where}醒來了`, ['等級、經驗與金幣都保留']);
     } else if (d.phase === 'in' && d.t >= r.fadeIn) {
       this.death = null;
       this.sfx.setDucked(this.paused);
@@ -688,6 +765,7 @@ export class Game {
     this.projectiles.items.forEach((it) => (it.alive = false));
     this.director.onPlayerDeath(hadBoss);
     this.companions.regroup();
+    this.townsfolk.clear(); // 醒來的地方重新生成市民（警察也撤走）
     this.chunks.update(player.position.x, player.position.z, true);
     player.render(1);
     this.cameraFollow.snap(player.object.position);
@@ -700,10 +778,11 @@ export class Game {
     if (!d) return this.fade.set(0);
     const r = config.respawn;
     const ease = (t) => t * t * (3 - 2 * t);
+    const text = d.busted ? '被逮捕了…' : '你倒下了…';
     if (d.phase === 'out') {
       const t = Math.min(d.t / r.fadeOut, 1);
-      this.fade.set(ease(t), t > 0.5 ? '你倒下了…' : '');
-    } else if (d.phase === 'hold') this.fade.set(1, '你倒下了…');
+      this.fade.set(ease(t), t > 0.5 ? text : '');
+    } else if (d.phase === 'hold') this.fade.set(1, text);
     else this.fade.set(1 - ease(Math.min(d.t / r.fadeIn, 1)));
   }
 
@@ -718,6 +797,7 @@ export class Game {
     this.buildings.render(alpha);
     this.projectiles.render(alpha);
     this.companions.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
+    this.townsfolk.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.shops.render(frameDt);
     this.chapels.render(frameDt);
     this.waterways.update(frameDt);
@@ -760,6 +840,7 @@ export class Game {
       debt: this.economy.debt,
       healing: this.chapels.healing,
       hurt: this.player.flashTimer > 0,
+      wanted: { stars: this.wanted.stars, max: config.wanted.maxStars, seen: this.wanted.seen, flash: this.wanted.flash > 0 },
     });
     this.bossBar.update(boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null);
   }

@@ -1,5 +1,5 @@
 /**
- * 正式 HUD：等級徽章、血量條、經驗條、擊殺數。
+ * 正式 HUD：等級徽章、血量條、經驗條、金幣、通緝星數、擊殺數。
  * 只在數值改變時才寫入 DOM。
  */
 export class Hud {
@@ -10,7 +10,7 @@ export class Hud {
       <div class="hud-level"><span class="hud-level-label">Lv</span><span class="hud-level-num">1</span></div>
       <div class="bar hp"><div class="bar-fill"></div><div class="bar-text"></div></div>
       <div class="bar xp"><div class="bar-fill"></div><div class="bar-text"></div></div>
-      <div class="hud-row"><span class="hud-gold"><i class="coin"></i><b></b><em class="hud-debt"></em></span><span class="hud-kills"></span></div>
+      <div class="hud-row"><span class="hud-gold"><i class="coin"></i><b></b><em class="hud-debt"></em></span><span class="hud-wanted"></span><span class="hud-kills"></span></div>
     `;
     document.body.appendChild(this.el);
     this.levelEl = this.el.querySelector('.hud-level-num');
@@ -21,6 +21,7 @@ export class Hud {
     this.killsEl = this.el.querySelector('.hud-kills');
     this.goldEl = this.el.querySelector('.hud-gold b');
     this.debtEl = this.el.querySelector('.hud-debt');
+    this.wantedEl = this.el.querySelector('.hud-wanted');
     this._cache = {};
   }
 
@@ -46,6 +47,13 @@ export class Hud {
     this._set('debt', s.debt ?? 0, (v) => (this.debtEl.textContent = v > 0 ? `欠 ${v}` : ''));
     this._set('hurt', s.hurt, (v) => this.el.classList.toggle('hurt', v));
     this._set('healing', !!s.healing, (v) => this.el.classList.toggle('healing', v)); // 在教堂周邊回血中
+    // 通緝：實心星 = 目前星數；被警察看到時閃紅藍、剛增加時跳一下
+    const w = s.wanted;
+    this._set('wanted', w ? `${w.stars}/${w.max}` : '0', () => {
+      this.wantedEl.innerHTML = w && w.stars > 0 ? '<i>★</i>'.repeat(w.stars) + '<b>★</b>'.repeat(w.max - w.stars) : '';
+    });
+    this._set('wantedSeen', !!w?.seen && w.stars > 0, (v) => this.wantedEl.classList.toggle('seen', v));
+    this._set('wantedFlash', !!w?.flash, (v) => this.wantedEl.classList.toggle('flash', v));
   }
 
   /** 升級時徽章跳一下 */

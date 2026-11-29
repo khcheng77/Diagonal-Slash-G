@@ -102,6 +102,7 @@ export class SliceEffects {
       const frozen = cloneSkinned(anim.root);
       frozen.traverse((o) => {
         if (o.isMesh) {
+          if (o.material !== anim.material) o.visible = false; // 武器等用別張貼圖的零件：切片只畫身體
           o.material = mat;
           o.frustumCulled = false;
         }

@@ -17,6 +17,7 @@ export class AnimatedModel {
    * @param {number} [opts.scale] 覆寫縮放（依角色身高）
    * @param {string} [opts.weapon] 要放大的武器 mesh 名稱
    * @param {number} [opts.weaponScale]
+   * @param {string[]} [opts.hide] 要藏起來的 mesh 名稱
    */
   constructor(entry, opts = {}) {
     this.type = entry.type;
@@ -45,6 +46,7 @@ export class AnimatedModel {
       }
       o.material = cloned.get(o.material);
       if (opts.weapon && o.name === opts.weapon) o.scale.multiplyScalar(opts.weaponScale ?? 1);
+      if (opts.hide?.includes(o.name)) o.visible = false; // 市民：藏起武器
     });
     /** 相容舊程式：第一個材質 */
     this.material = this.materials[0];

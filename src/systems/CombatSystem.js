@@ -21,6 +21,7 @@ const _pt = new THREE.Vector3();
  * - 建築：等級足夠時，斬擊線碰到建築的投影範圍就用同樣的平面把它切開（不佔連砍數）
  * - 樹木：斬擊線碰到附近樹木的投影範圍就砍倒（另有每筆劃上限，不佔怪物連砍數）
  * - 村莊的圍欄／城牆：斬擊線碰到附近牆段的投影範圍就砍斷，出現缺口（城牆要等級夠）
+ * - 城裡的人（townsfolk：市民、警察）和怪物一樣砍得到，但交給 onTownsfolkHit／onTownsfolkKill（算犯罪、不給經驗）
  */
 export class CombatSystem {
   constructor({
@@ -111,8 +112,10 @@ export class CombatSystem {
 
       this._slashProjectiles(seg);
 
-      for (const monster of [...this.spawner.monsters]) {
+      // 怪物與城裡的人（市民、警察）都砍得到
+      for (const monster of [...this.spawner.monsters, ...(this.townsfolk?.targets ?? [])]) {
         if (stroke.targets >= stats.maxTargets) break;
+        if (!monster.alive) continue;
         if (stroke.hit.has(monster)) continue;
         const r = this._screenRect(monster);
         if (!r) continue;
@@ -263,12 +266,17 @@ export class CombatSystem {
 
   _strike(monster, seg, damage) {
     const killed = monster.hit(damage, this.player.position.x, this.player.position.z);
+    if (monster.townsfolk) this.onTownsfolkHit?.(monster, killed); // 犯罪：先算通緝，再處理倒下
     if (killed) this._kill(monster, this._cutPlane(seg, monster));
     this.onHit?.(killed, monster);
   }
 
   /** 怪物死亡：切成兩半、移除、計數、通知（玩家與同伴共用） */
   _kill(monster, plane) {
+    if (monster.townsfolk) {
+      this.onTownsfolkKill?.(monster, plane); // 市民、警察：不算擊殺、不給經驗
+      return;
+    }
     if (plane) {
       if (monster.anim) this.slices.sliceAnimated(monster.anim, monster.velocity, plane, monster.elite ? monster.material.color : null);
       else this.slices.slice(monster.mesh, plane, monster.velocity, monster.material.color);

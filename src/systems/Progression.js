@@ -56,6 +56,11 @@ export class Progression {
     };
   }
 
+  /** 警察的血量：同等級怪物血量 × hpFactor */
+  policeHp(level = this.level) {
+    return this.difficulty(level).monsterHp * config.townsfolk.police.hpFactor;
+  }
+
   /** 生成怪物用的難度參數 */
   difficulty(level = this.level) {
     const m = config.monster;

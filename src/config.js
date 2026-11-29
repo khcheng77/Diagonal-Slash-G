@@ -749,6 +749,78 @@ export const config = {
     enterBanner: ['城裡沒有魔物', '出城門才會遇到魔物'], // 第一次走進城（或從城外回來）時的橫幅副標
   },
 
+  // 城裡的居民（6b）：市民沿著街道散步，被攻擊或看到有人行兇就逃跑；警察在你被通緝時出現追捕。
+  // 只生成在玩家附近（城牆內、街道上），走遠就回收。模型沿用 RPG Characters（藏起武器、隨機色調）
+  townsfolk: {
+    citizens: {
+      maxNear: 8, // 玩家附近同時最多幾位市民
+      spawnInterval: 0.7, // 秒
+      spawnDistance: [22, 36], // 離玩家多遠生成（霧裡，不會突然冒出來）
+      despawnDistance: 48,
+      walkSpeed: 1.4, // 公尺／秒
+      fleeSpeed: 4.6,
+      fleeTime: 7, // 受驚後逃跑幾秒
+      panicRadius: 16, // 行兇時這個距離內的市民會逃跑
+      idleChance: 0.25, // 走到一個路點後停下來的機率
+      idleTime: [2, 5],
+      laneOffset: [0.8, 2.6], // 走在街道中心線的哪一側、偏多少
+      hp: 0.5, // 斬擊傷害單位（等級 1 一刀 = 1）：一刀就倒
+      radius: 0.35,
+      // 外觀：模型（藏起武器）× 色調
+      models: [
+        { file: 'Rogue', height: 1.72 },
+        { file: 'Cleric', height: 1.78 },
+        { file: 'Wizard', height: 1.8 },
+        { file: 'Monk', height: 1.75 },
+      ],
+      hideMeshes: ['Rogue_Dagger', 'Wizard_Staff', 'Cleric_Staff'],
+      tints: ['#ffffff', '#f0d6b0', '#c8e0b0', '#d8c8f0', '#f0c0b0', '#b8d4e8', '#e8e0a0'],
+      goldDrop: [0, 4], // 被打倒時掉出的金幣（城裡治安很亂）
+    },
+    police: {
+      name: '警察',
+      model: { file: 'Warrior', height: 1.9, tint: '#dfe8ff', glow: '#2f6bff', attack: 'Sword_AttackFast' },
+      // 飛刀警察：通緝 rangedMinStars 星起出現，保持距離丟飛刀（可以在空中斬落，和弓手的箭一樣）
+      ranged: { file: 'Rogue', height: 1.8, tint: '#dfe8ff', glow: '#2f6bff', attack: 'Dagger_Attack' },
+      glowIntensity: 0.22, // 警察制服的藍光（模型貼圖偏暗，只靠色調會變成黑色）
+      rangedMinStars: 3,
+      rangedShare: 0.4, // 新生成的警察有多少比例是飛刀警察
+      maxByStars: [0, 2, 3, 4, 6, 8], // 通緝 N 星時附近同時最多幾位警察
+      spawnInterval: 2.5,
+      spawnDistance: [20, 32],
+      despawnDistance: 70, // 通緝解除後走遠就回收
+      speed: 5.2, // 比玩家（6）慢一點，跑得掉
+      speedPerStar: 0.15,
+      hpFactor: 2.5, // 血量 = 同等級怪物血量 × 此值
+      damage: 7, // 近戰傷害
+      damagePerStar: 1.5,
+      attackRange: 1.7,
+      attackCooldown: 1.1,
+      rangedRange: 14,
+      rangedMinRange: 6, // 太近時往後退
+      rangedCooldown: 2.4,
+      sightRange: 20, // 這個距離內、沒有隔著河或城牆就算「看到」玩家
+      radius: 0.4,
+      goldDrop: 10,
+      xp: 0, // 打倒警察不給經驗（只會讓通緝更嚴重）
+    },
+  },
+
+  // 通緝（6b）：攻擊市民或警察就會被通緝（最多 5 星），警察出動追捕。
+  // 不被警察看到 evadeTime 秒就降一星；在城外降得更快。通緝中倒下 = 被逮捕：付罰款、通緝解除
+  wanted: {
+    maxStars: 5,
+    hitCitizen: 1, // 砍傷市民：至少 1 星
+    killCitizen: 1, // 砍倒市民：+1 星
+    hitPolice: 2, // 攻擊警察：至少 2 星
+    killPolice: 1, // 打倒警察：+1 星
+    evadeTime: 10, // 沒被看到幾秒降一星
+    evadeTimePerStar: 3,
+    outsideFactor: 2.5, // 在城外降星速度的倍率
+    finePerStar: 40, // 被逮捕的罰款（金幣不夠就記成欠款）
+    flashTime: 0.6, // 星星增加時閃爍
+  },
+
   // 小地圖：整座城（城牆內）與周圍一圈；玩家走出範圍時貼在邊緣
   minimap: {
     size: 168, // 桌機邊長（CSS px）
