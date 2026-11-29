@@ -1,0 +1,24 @@
+{
+  "name": "diagonal-slash",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Medieval 3D slash-action web game (Three.js + Vite)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "sharp": "^0.35.5",
+    "vite": "^8.4.0"
+  }
+}

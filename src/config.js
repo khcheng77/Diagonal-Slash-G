@@ -1,0 +1,991 @@
+// 所有可調數值集中在這裡。程式碼中不要寫魔術數字。
+
+// 三個村莊排成三角形（畫面上方 = 世界 -z = 北）：晨風村在南（出生點），松林村在東北、河谷村在西北
+const PINE = { x: 190, z: -250 }; // 松林村中心
+const VALE = { x: -210, z: -230 }; // 河谷村中心
+
+// 商店小屋位置（不可破壞）。地形會在這些位置自動整平（見 terrain.flatZones）
+const SHOP_LOCATIONS = [
+  { x: 14, z: -32, rot: 0 }, // 晨風村北側
+  { x: PINE.x + 8, z: PINE.z + 17, rot: 0 }, // 松林村南側（讓出南門的通道）
+  { x: VALE.x - 6, z: VALE.z - 17, rot: 0 }, // 河谷村北側
+];
+
+/** 把相對於村莊中心的配置換成世界座標：[種類, x, z, 旋轉] */
+const around = (cx, cz, list) => list.map(([type, x, z, rot]) => ({ type, x: cx + x, z: cz + z, rot }));
+
+// 村莊：中心、半徑（地形在半徑內整平）、房子配置（房子之間至少留 3 公尺巷道）
+// 遠方的村莊以「投影圖」顯示（見 villageModels.lod），走近才換成完整模型
+const VILLAGES = [
+  {
+    name: '晨風村',
+    x: -2,
+    z: -24,
+    radius: 36,
+    walls: 'stone', // 主要的大村莊：石造城牆（其他村莊是木圍欄）
+    areaBoss: { type: 'skullWarlord', x: -58, z: 26 }, // 村西南的巢穴（避開四個城門與道路）
+    layout: [
+        { type: 'cottage', x: -8, z: -15, rot: 0 },
+        { type: 'longhouse', x: 7, z: -18, rot: 0, guild: true, indestructible: true }, // 冒險者公會（不可破壞）
+        { type: 'tower', x: -1, z: -29, rot: 0 },
+        { type: 'shed', x: -14, z: -26, rot: 90 },
+        { type: 'cottage', x: 15, z: -6, rot: 90 },
+        { type: 'townhouse', x: -20, z: -14, rot: 90 },
+        { type: 'smallCottage', x: -19, z: -37, rot: 0 },
+        { type: 'brickHouse', x: 26, z: -32, rot: 90 }, // 讓出東門的通道
+        { type: 'townhouse', x: -8, z: -41, rot: 0 },
+        { type: 'cottage', x: 5, z: -41, rot: 0 },
+        { type: 'longhouse', x: -30, z: -38, rot: 90 }, // 讓出西門的通道
+        { type: 'smallCottage', x: 24, z: -10, rot: 0 },
+        { type: 'brickHouse', x: 21, z: -41, rot: 0 },
+    ],
+  },
+  {
+    name: '松林村',
+    ...PINE,
+    radius: 28,
+    walls: 'fence',
+    areaBoss: { type: 'frostDemon', x: PINE.x + 42, z: PINE.z - 44 }, // 村東北的巢穴
+    layout: around(PINE.x, PINE.z, [
+      ['townhouse', 0, -6, 0],
+      ['cottage', -11, -4, 90],
+      ['smallCottage', 10, -8, 0],
+      ['brickHouse', -6, 8, 90],
+      ['longhouse', 8, 9, 90],
+      ['tower', -14, -16, 0],
+      ['shed', 14, -18, 0],
+    ]),
+  },
+  {
+    name: '河谷村',
+    ...VALE,
+    radius: 28,
+    walls: 'fence',
+    areaBoss: { type: 'mushroomKing', x: VALE.x - 48, z: VALE.z - 54 }, // 村西北的巢穴
+    layout: around(VALE.x, VALE.z, [
+      ['longhouse', -8, -4, 0],
+      ['cottage', 4, -8, 0],
+      ['townhouse', 15, -9, 90], // 讓出東門的通道
+      ['smallCottage', -2, 8, 0],
+      ['brickHouse', -16, 10, 90],
+      ['shed', 9, 12, 90],
+    ]),
+  },
+];
+
+// 教堂（不可破壞，周邊會持續回血）：每個村莊一間，野外另外四間。
+// 村莊裡的位置與野外的四個位置由固定種子隨機挑選（避開村莊、巢穴、商店、河流、道路、橋與山脊，彼此至少 260 公尺，
+// 而且附近地形接近平地），挑好後寫在這裡，地圖每次都一樣。
+// rot：門的方向（0 = 朝南 +z，90 = 朝東，180 = 朝北，270 = 朝西）
+const CHAPEL_LOCATIONS = [
+  { x: -14, z: 5, rot: 270, village: '晨風村' },
+  { x: PINE.x - 19, z: PINE.z + 13, rot: 0, village: '松林村' },
+  { x: VALE.x + 20, z: VALE.z + 7, rot: 180, village: '河谷村' },
+  { x: 186, z: 432, rot: 0 },
+  { x: 483, z: 269, rot: 270 },
+  { x: -414, z: 31, rot: 90 },
+  { x: 408, z: -455, rot: 0 },
+];
+
+// 區域魔王的巢穴：每個村莊外圍一個
+const LAIRS = VILLAGES.map((v) => ({ ...v.areaBoss, village: v.name }));
+
+export const config = {
+  render: {
+    maxPixelRatio: 2, // 手機效能：devicePixelRatio 上限
+    antialias: true,
+    fov: 55,
+    near: 0.1,
+    far: 400,
+    shadowMapSize: 1024, // 只有主角投影，解析度保守
+    shadowArea: 14, // 陰影相機涵蓋範圍（半邊長，公尺），會跟著玩家移動
+    // 樹木、石頭、建築離鏡頭太近時網點淡出（鏡頭到玩家約 13.5 公尺）
+    cameraFade: { near: 5, far: 9 },
+  },
+
+  loop: {
+    fixedStep: 1 / 60, // 固定邏輯步長（秒）
+    maxFrameTime: 0.25, // 單幀最多補多少時間，避免分頁切回後的「死亡螺旋」
+    maxSubSteps: 8,
+  },
+
+  world: {
+    playBounds: 600, // 玩家可活動範圍（半邊長，公尺）：地圖約 1.2 km 見方
+    skyTopColor: '#5b8fd6',
+    skyHorizonColor: '#cfe3f2',
+    fogColor: '#cfe3f2',
+    // 霧要在「已載入地形的最近邊緣」之前完全不透明，才看不到地形邊界
+    fogNear: 35,
+    fogFar: 125,
+  },
+
+  terrain: {
+    seed: 1337,
+    chunkSize: 64, // 一個區塊的邊長（公尺）
+    segments: 32, // 每個區塊的網格分段（2 公尺一格）
+    loadRadius: 2, // 載入玩家周圍幾圈區塊（5×5）
+    unloadRadius: 3, // 超過幾圈才卸載（避免邊界來回載入）
+    maxBuildsPerFrame: 1, // 每幀最多產生幾個新區塊，避免卡頓
+    // 地形高度：大起伏 + 小起伏
+    hillScale: 0.006, // 頻率（越小越平緩）
+    hillHeight: 24,
+    detailScale: 0.03,
+    detailHeight: 1.6,
+    // 平地區（出生點、村莊）：半徑內完全平坦，再往外 falloff 公尺內漸漸接回地形
+    flatZones: [
+      { x: 0, z: 0, radius: 14, falloff: 22 },
+      ...VILLAGES.map((v) => ({ x: v.x, z: v.z, radius: v.radius, falloff: 24 })),
+      ...SHOP_LOCATIONS.map((s) => ({ x: s.x, z: s.z, radius: 7, falloff: 14 })),
+      ...CHAPEL_LOCATIONS.filter((c) => !c.village).map((c) => ({ x: c.x, z: c.z, radius: 12, falloff: 16 })), // 野外教堂
+      ...LAIRS.map((l) => ({ x: l.x, z: l.z, radius: 11, falloff: 16 })), // 區域魔王的戰場
+    ],
+    colors: {
+      grassLow: '#5f8a42',
+      grassHigh: '#8fa356',
+      dirt: '#8a7350',
+      rock: '#8c8a83',
+    },
+    cameraClearance: 1.5, // 鏡頭至少比地面高多少（避免鑽進山坡）
+    // 山脊：沿著道路隆起的山，道路走在稜線上。高度從道路一端（村莊）慢慢長高到中間的 peak，再慢慢降到另一端
+    ridges: [
+      {
+        road: '河谷村 → 松林村', // 對應 waterways.roads 的 name
+        peak: 46, // 中間最高點比周圍高多少（公尺）
+        profilePower: 1.4, // 沿稜線的高度曲線 sin(πs)^power：越大越尖
+        halfWidth: 64, // 山從稜線往兩側延伸多寬
+        crestHalfWidth: 6, // 稜線上平坦的寬度（道路走在這裡）
+        flatten: 0.85, // 山上原本丘陵起伏保留多少（1 = 完全壓平）
+      },
+    ],
+  },
+
+  // 河流與道路（game/waterways.js）。控制點用 Catmull-Rom 曲線平滑；
+  // 道路與河流相交的地方自動架橋。河水可以涉水而過（變慢），橋上照常行走。
+  waterways: {
+    // 河流從右上（東北）的支流匯合（北溪 → 東溪 → 長河），再彎彎曲曲地往左（西）流出地圖。
+    // 控制點從源頭寫到下游；支流用 joins 指向主流（寫在主流之後，最後一點落在主流上）。
+    rivers: [
+      {
+        name: '長河', // 主流：從匯流處往西，穿過三個村莊之間，經過河谷村南邊流出地圖
+        width: 12,
+        points: [[175, -150], [128, -128], [80, -150], [36, -142], [-8, -158], [-50, -140], [-96, -122], [-140, -136], [-180, -158], [-230, -150], [-272, -196], [-322, -194], [-352, -146], [-404, -124], [-446, -172], [-500, -214], [-548, -176], [-596, -150], [-660, -178]],
+      },
+      {
+        name: '東溪', // 從地圖右邊流進來，接住北溪後繞過松林村東南側
+        width: 8,
+        joins: '長河',
+        points: [[660, -470], [586, -432], [520, -470], [458, -420], [400, -380], [348, -398], [300, -350], [276, -292], [262, -224], [222, -176], [175, -150]],
+      },
+      {
+        name: '北溪', // 從地圖上方流下來，在松林村東北邊匯入東溪（不會穿過山脊）
+        width: 8,
+        joins: '東溪',
+        points: [[318, -660], [290, -592], [330, -522], [304, -462], [334, -424], [348, -398]],
+      },
+    ],
+    roads: [
+      // 道路從村莊的城門／圍欄門出發（四個門在東南西北，見 walls）
+      {
+        name: '晨風村 → 河谷村', // 晨風村西門 → 過長河 → 河谷村南門
+        points: [[-46, -24], [-76, -36], [-106, -62], [-136, -94], [-162, -118], [-176, -140], [-180, -164], [-192, -184], [-208, -196]],
+      },
+      {
+        name: '晨風村 → 松林村', // 晨風村北門 → 過長河 → 松林村西門
+        points: [[-2, -68], [10, -94], [30, -116], [44, -140], [50, -160], [66, -182], [100, -204], [128, -224], [146, -244], [156, -250]],
+      },
+      {
+        name: '河谷村 → 松林村', // 河谷村北門 → 山脊稜線 → 松林村北門
+        points: [[-210, -264], [-198, -290], [-172, -312], [-140, -330], [-100, -352], [-50, -340], [0, -318], [46, -324], [86, -306], [124, -298], [160, -294], [188, -286]],
+      },
+      {
+        name: '松林村東小徑', // 松林村東門 → 過東溪
+        points: [[224, -250], [248, -262], [270, -286], [302, -300], [334, -296], [362, -312]],
+      },
+    ],
+    river: {
+      sampleStep: 4, // 曲線取樣間距（公尺）
+      depth: 0.55, // 河道中央比水面低多少（加上 lip，中央水深約 0.85 公尺：大約到腰）
+      lip: 0.3, // 河岸高出水面（河道邊緣低於水面）的落差
+      bankBase: 5, // 河岸斜坡寬度（公尺）
+      bankSlope: 0.9, // 地形比水面高越多，斜坡越寬（每公尺高差）
+      bankMax: 26,
+      levelSmoothing: 80, // 水位：沿河取地形高度的移動平均視窗（公尺）
+      levelDrop: 0.8, // 水面比平均地形低多少
+      joinRamp: 40, // 支流最後幾公尺平順接上主流水位
+      color: '#3f86b8',
+      opacity: 0.84,
+      flowSpeed: 0.35, // 水紋流動速度（每秒）
+      rippleScale: 10, // 水紋貼圖沿河重複間距（公尺）
+      // 河水過不去，只能走橋（waterways.resolveWater）
+      bedColor: '#6f6a4c',
+      bankColor: '#9c8e62',
+    },
+    road: {
+      width: 3.6,
+      sampleStep: 2,
+      lift: 0.07, // 貼地抬高（再加 polygonOffset），避免與地形互相遮擋
+      color: '#a38a5f',
+      edgeColor: '#8a7350',
+      treeClearance: 2.5, // 道路兩側多寬不長樹
+    },
+    bridge: {
+      width: 4.4,
+      extra: 3.5, // 橋頭超出水面邊緣多少（公尺）
+      deckLift: 0.18, // 橋面高出橋頭地面
+      clearance: 1.0, // 橋中央至少高出水面多少（不夠就拱起來）
+      plankColor: '#8b6a43',
+      beamColor: '#5e4329',
+      postSpacing: 2.2,
+    },
+  },
+
+  scatter: {
+    // 每個區塊嘗試放置的數量；實際數量受森林密度噪聲、坡度、平地區影響
+    pineAttempts: 34,
+    oakAttempts: 16,
+    rockAttempts: 12,
+    forestScale: 0.012, // 森林分布噪聲的頻率
+    forestThreshold: -0.15, // 噪聲高於此值才長樹（越低森林越多）
+    maxSlope: 0.55, // 坡度（法線水平分量）超過此值不放樹
+    clearMargin: 6, // 平地區外再留多寬的空地
+    treeScale: [0.8, 1.5],
+    rockScale: [0.5, 1.6],
+    trunkRadius: 0.35, // 碰撞半徑（乘上縮放）
+    rockRadius: 0.75,
+    colors: {
+      trunk: '#5a3d26',
+      pine: '#2f5e34',
+      pineTop: '#3b7040',
+      oak: '#4f8a38',
+      rock: '#85837c',
+    },
+  },
+
+  lights: {
+    hemiSkyColor: '#dfefff',
+    hemiGroundColor: '#5a4a32',
+    hemiIntensity: 1.4,
+    sunColor: '#fff1d6',
+    sunIntensity: 2.2,
+    sunOffset: [18, 30, 12], // 太陽相對玩家的位置
+  },
+
+  player: {
+    moveSpeed: 6, // 公尺／秒
+    acceleration: 40, // 公尺／秒²（起步）
+    deceleration: 30, // 公尺／秒²（放開輸入後）
+    turnSpeed: 14, // 轉向平滑係數（越大越快）
+    bodyColor: '#3a5ba0',
+    skinColor: '#e8c39e',
+    legColor: '#4a3b2a',
+    walkCycleSpeed: 1.6, // 每公尺擺動幾個相位（弧度倍率）
+    walkSwing: 0.7, // 手腳擺動最大角度（弧度）
+    maxHp: 100,
+    invulnTime: 0.6, // 受傷後無敵時間（秒）
+    hurtKnockback: 7, // 受傷時被推開的速度（公尺／秒）
+    hurtFlashTime: 0.25,
+    hurtFlashColor: '#ff3030',
+  },
+
+  monster: {
+    maxAlive: 6, // 同時存在的最大數量
+    spawnInterval: 2.2, // 秒
+    initialCount: 2, // 開場先生成幾隻
+    spawnDistanceMin: 10, // 距玩家多遠生成（公尺）
+    spawnDistanceMax: 15,
+    despawnDistance: 40, // 離玩家太遠就回收
+    spawnRiseTime: 0.45, // 從地面升起的時間（秒）
+    // 以下為所有種類共用；各種類的速度、傷害等見 enemies
+    turnSpeed: 8,
+    hp: 1, // 等級 1 時的基礎血量（乘上各種類的 hpMultiplier）
+    hpPerLevel: 0.3, // 玩家每升一級，新生成的怪物血量 +此值（傷害成長比這快）
+    xp: 10, // 基礎經驗值（乘上各種類的 xpMultiplier）
+    radius: 0.5, // 碰撞半徑（彼此推擠用，乘上體型）
+    separationStrength: 5,
+    // 怪物的攻擊目標：同伴比玩家近到「玩家距離 × 此倍率」以內時，改打同伴
+    targetCompanionFactor: 0.75,
+    hitKnockback: 6, // 被砍但沒死時往後退的速度
+    hitFlashTime: 0.12,
+    bobHeight: 0.08, // 走路上下彈跳
+    bobSpeed: 9,
+    windupColor: '#ff2a1a', // 蓄力攻擊時的發光顏色
+    blobShadowRadius: 0.55,
+    blobShadowOpacity: 0.35,
+    // 難度隨玩家等級上升
+    maxAlivePerLevel: 0.5,
+    maxAliveCap: 14,
+    spawnIntervalPerLevel: -0.08,
+    spawnIntervalMin: 0.8,
+  },
+
+  // 敵人種類。minLevel：玩家達到此等級才會出現；weight：生成權重
+  // behavior：chase 直接追、zigzag 蛇行衝刺、ranged 保持距離射箭、windup 近身後蓄力重擊
+  enemies: {
+    goblin: {
+      name: '哥布林',
+      minLevel: 1,
+      weight: 10,
+      behavior: 'chase',
+      scale: 1,
+      hpMultiplier: 1,
+      xpMultiplier: 1,
+      speed: 2.4,
+      damage: 8,
+      contactDistance: 1.1,
+      attackCooldown: 1.2,
+    },
+    runner: {
+      name: '斥候',
+      minLevel: 2,
+      weight: 4,
+      behavior: 'zigzag',
+      scale: 0.8,
+      hpMultiplier: 0.6,
+      xpMultiplier: 1,
+      speed: 4.6,
+      damage: 5,
+      contactDistance: 0.95,
+      attackCooldown: 0.9,
+      zigzagFrequency: 2.4, // 每秒擺動幾次（弧度倍率）
+      zigzagAngle: 0.8, // 最大偏離角（弧度）
+    },
+    archer: {
+      name: '弓手',
+      minLevel: 3,
+      weight: 3,
+      behavior: 'ranged',
+      scale: 1,
+      hpMultiplier: 0.8,
+      xpMultiplier: 1.5,
+      speed: 2.2,
+      damage: 10, // 箭的傷害
+      contactDistance: 1.1,
+      attackCooldown: 1.4,
+      keepMin: 7, // 與玩家保持的距離範圍（公尺）
+      keepMax: 11,
+      shootRange: 14,
+      drawTime: 0.6, // 拉弓時間（會發光，可預判）
+      shootCooldown: 2.6,
+    },
+    brute: {
+      name: '食人魔',
+      minLevel: 4,
+      weight: 2,
+      behavior: 'windup',
+      scale: 1.5,
+      hpMultiplier: 3,
+      xpMultiplier: 3,
+      speed: 1.7,
+      damage: 22,
+      contactDistance: 1.0, // 乘上體型
+      attackCooldown: 1.6,
+      windupTime: 0.7, // 蓄力時間：發紅光，玩家可趁機退開或先砍死它
+      reachMultiplier: 1.3, // 蓄力結束時，玩家在接觸距離 × 此倍率內才會被打中
+    },
+  },
+
+  boss: {
+    name: '惡魔領主',
+    everyLevels: 3, // 每升到 3 的倍數級出現一次
+    spawnDistance: 16,
+    scale: 2.4,
+    hpBase: 25, // 血量 = hpBase + hpPerLevel × 等級
+    hpPerLevel: 6,
+    xpBase: 150,
+    xpPerLevel: 30,
+    speed: 1.5,
+    contactDistance: 1.0, // 乘上體型
+    slamRange: 6, // 玩家在此距離內就會蓄力重踏
+    slamRadius: 4, // 重踏範圍
+    slamWindup: 0.9, // 地面警示圈顯示的時間
+    slamDamage: 25,
+    slamCooldown: 4.5,
+    slamKnockback: 12,
+    slamTrauma: 0.6,
+    summonInterval: 10, // 每隔幾秒召喚小兵
+    summonCount: 3,
+    summonRadius: 3,
+    spawnCapFactor: 0.5, // Boss 在場時，一般怪物上限乘以此倍率
+    respawnDelay: 8, // 玩家倒下清場後，幾秒後 Boss 重新出現
+    retryDelay: 3, // 附近找不到出現位置（玩家在村莊牆內）時，幾秒後再試
+    telegraphColor: '#ff3b2a',
+  },
+
+  // 區域魔王：每個村莊外圍的巢穴各一隻，行為同 Boss（重踏＋召喚），數值以 boss 為基準放大。
+  // 只在玩家走近巢穴時生成；玩家進入 aggroRadius（或砍牠）才開戰，離巢穴太遠就脫戰回巢並回血。
+  areaBoss: {
+    lairs: LAIRS,
+    hpFactor: 2, // 血量 = Boss 血量 × 2
+    damageFactor: 2, // 重踏傷害 = Boss × 2
+    xpFactor: 2,
+    goldFactor: 2,
+    scale: 2.7,
+    aggroRadius: 15, // 玩家離巢穴中心多近就開戰
+    leashRadius: 36, // 開戰後玩家離巢穴超過此距離就脫戰
+    regenPerSecond: 0.15, // 脫戰時每秒回復最大血量的比例
+    activateDistance: 60, // 玩家離巢穴多近才生成（遠方不更新、不繪製）
+    deactivateDistance: 80, // 沒開戰時，玩家離開多遠就收起來
+    respawnTime: 300, // 被擊敗後幾秒（遊戲時間）重新出現；不存檔，重新載入就會回來
+    types: {
+      skullWarlord: { name: '骷髏督軍' },
+      frostDemon: { name: '霜角魔' },
+      mushroomKing: { name: '蕈菇王' },
+    },
+  },
+
+  // 小地圖：標出所有村莊與玩家位置。範圍自動涵蓋所有村莊（外加 margin），玩家走出範圍時貼在邊緣
+  minimap: {
+    size: 168, // 桌機邊長（CSS px）
+    mobileSize: 112, // 手機（寬度 ≤ 640px）
+    margin: 70, // 村莊外再多涵蓋幾公尺
+    updateInterval: 0.1, // 秒；玩家標記的重繪間隔
+    background: 'rgba(30, 40, 28, 0.62)',
+    border: 'rgba(232, 214, 170, 0.75)',
+    villageColor: '#e8b65c',
+    currentVillageColor: '#ffe39a', // 目前所在的村莊
+    labelColor: '#f6ecd2',
+    playerColor: '#7fd3ff',
+    riverColor: '#4f9fd8',
+    ridgeColor: 'rgba(120, 92, 60, 0.35)',
+    stoneWallColor: 'rgba(225, 222, 214, 0.9)',
+    fenceColor: 'rgba(170, 120, 70, 0.9)',
+    chapelColor: '#c8ffd8',
+    roadColor: 'rgba(214, 182, 128, 0.85)',
+    villageMinRadius: 3.5, // 村莊圓點最小半徑（px）
+    lairColor: '#e0443a', // 區域魔王巢穴（菱形）
+    lairEngagedColor: '#ff7a5c', // 開戰中（閃爍）
+    lairDefeatedColor: 'rgba(150, 150, 150, 0.6)', // 已擊敗、等待重生
+    lairSize: 6.5, // 菱形半徑（px，桌機；手機依地圖大小縮放，最小 5）
+  },
+
+  // 教堂：不可破壞；周邊（以教堂為中心 healRadius 內）的玩家與同伴會持續回血，但怪物照樣可以攻擊
+  chapel: {
+    locations: CHAPEL_LOCATIONS,
+    healRadius: 9, // 回血範圍（從教堂中心算，教堂本身約 4×10 公尺）
+    healPerSecond: 6, // 每秒回多少血（玩家最大 100）
+    companionHealPerSecond: 8,
+    ringColor: '#9ff0c0', // 地面上的回血範圍光圈
+    ringOpacity: 0.32,
+    ringActiveOpacity: 0.55, // 玩家在範圍內時
+    markerColor: '#ffe9a8', // 屋頂上方的十字（不受霧影響，遠遠看得到）
+    markerHeight: 12,
+    markerSize: 1.1,
+    compassColor: '#b8f5c8', // 「最近的教堂」指引箭頭
+  },
+
+  // 村莊的防護：主要的大村莊是石造城牆，其他是木圍欄（VILLAGES[].walls）。
+  // 一圈分成許多段，每段可以被玩家砍斷（出現缺口，怪物可以從缺口進來）；東南西北各有一道門，
+  // 玩家與同伴可以通過（門會自動打開），怪物不能。牆內不會被攻擊（箭、重踏、近戰都擋住）。
+  walls: {
+    offset: 4, // 牆的半徑 = 村莊半徑 + offset
+    doorOpenDistance: 7, // 玩家或同伴離門多近時門會打開
+    doorSpeed: 2.2, // 開關門的速度（每秒，0..1）
+    repairTime: 150, // 缺口幾秒後由村民修好（0 = 不修，重新載入才恢復）
+    waypointInterval: 0.25, // 怪物每隔幾秒重新判斷要不要繞去缺口
+    cutRange: 18, // 只判定玩家周圍這個距離內的牆段
+    maxPerStroke: 2, // 一筆劃最多砍斷幾段
+    fence: {
+      segmentLength: 3, // 每段長度（公尺）
+      height: 2.3,
+      thickness: 0.6, // 碰撞厚度
+      gateWidth: 4.4,
+      stakeSpacing: 0.42,
+      stakeColor: '#7a5634',
+      railColor: '#5e4329',
+      capColor: '#d9b47a', // 砍斷時切口顏色
+      cutMinLevel: 1, // 幾級可以砍斷
+    },
+    stone: {
+      segmentLength: 4,
+      height: 3.6,
+      thickness: 1.4,
+      gateWidth: 5,
+      towerSize: 3.2,
+      towerHeight: 5.6,
+      stoneColor: '#9a958c',
+      stoneDarkColor: '#7d7870',
+      capColor: '#c9c3b6',
+      woodColor: '#6b4a2b', // 城門
+      cutMinLevel: 5, // 跟建築一樣，等級夠才能打破城牆
+    },
+  },
+
+  // 玩家倒下：畫面漸暗 → 在起始村莊的冒險者公會門口醒來 → 畫面漸亮
+  respawn: {
+    fadeOut: 1.8, // 秒
+    hold: 0.9, // 全黑停留
+    fadeIn: 1.2,
+    doorOffset: 4.6, // 公會正面（+z）前方多遠醒來（從建築中心算）
+    safeTime: 5, // 醒來後幾秒內不生成新怪物
+    fadeColor: '#000000',
+    signHeight: 3.35, // 公會招牌高度（門上方）
+    signOffset: 4.4, // 招牌在建築中心前方多遠（公會是 6×8 的長屋，正面在 +4）
+    // 在離倒下位置最近的村莊醒來：有冒險者公會的村莊在公會門口，其他村莊在村中心附近找一塊空地
+    searchStep: 3, // 找空地時每圈半徑增加多少（公尺）
+    searchAngles: 16, // 每圈試幾個方向
+    clearance: 2, // 離建築至少多遠
+    shopClearance: 4, // 離商店門口的觸發區至少多遠（醒來時不要直接打開商店）
+  },
+
+  projectile: {
+    speed: 14, // 公尺／秒
+    lifetime: 3,
+    hitRadius: 0.55, // 打中玩家的距離
+    slashPadding: 16, // 斬擊判定箭矢時外擴的 CSS px（箭很細，給寬一點）
+    maxActive: 24,
+    color: '#6b4a2b',
+    tipColor: '#c9ccd1',
+  },
+
+  // 金幣：殺怪直接入帳
+  economy: {
+    goldPerEnemy: { goblin: 5, runner: 4, archer: 6, brute: 15 },
+    eliteMultiplier: 3,
+    bossGoldBase: 120,
+    bossGoldPerLevel: 20,
+    popupDuration: 0.9, // 「+N」浮字顯示時間（秒）
+    // 修繕費：砍壞村莊的房屋、城牆或圍欄要付錢讓村民修（當場扣；金幣不夠就記成欠款，之後賺的金幣先拿去還）
+    repairCosts: {
+      building: 30, // 每切開一次房屋
+      buildingPerLevel: 6, // 每一級多收（等級越高越有錢）
+      stone: 20, // 城牆一段
+      fence: 6, // 圍欄一段
+    },
+    repairNoticeCooldown: 8, // 修繕費提示橫幅的最短間隔（秒）
+  },
+
+  shop: {
+    locations: SHOP_LOCATIONS,
+    triggerRadius: 1.8, // 走到門口這個距離內就進入商店
+    doorOffset: 3.2, // 觸發點在小屋正面前方多遠（公尺）
+    markerHeight: 7.5, // 屋頂上金幣標記的高度
+    markerSize: 0.8,
+    markerColor: '#ffd34d',
+    compassHideDistance: 14, // 離商店這麼近時隱藏指引箭頭
+    villageCompassColor: '#9fd8ff', // 「最近的村莊」箭頭顏色
+  },
+
+  // 同伴：每種職業雇用一位，之後可以升級（最高 maxLevel）
+  // 攻擊力 = 玩家目前的斬擊傷害 × damageRatio × (1 + levelBonus × (等級 - 1))
+  companions: {
+    maxLevel: 5,
+    upgradeCostFactor: 0.75, // 升級價格 = 雇用價格 × 此值 × 目前等級
+    levelBonus: 0.25,
+    followDistance: 2.6, // 待命時圍在玩家身邊的距離
+    aggroRange: 11, // 以玩家為中心，這個範圍內的敵人才會被同伴攻擊
+    leashDistance: 16, // 離玩家太遠就回來
+    reviveCostFactor: 0.25, // 復活價格 = 雇用價格 × 此值 × 等級（設成 0 就是免費復活）
+    downedLingerTime: 2.5, // 倒下後躺在原地多久才消失（秒）
+    hurtFlashTime: 0.2,
+    teleportDistance: 40, // 卡住太遠直接傳回玩家身邊
+    waterCheckInterval: 0.3, // 每隔幾秒檢查同伴與玩家之間是否隔著河（隔著就傳回玩家身邊）
+    types: {
+      warrior: {
+        name: '大劍戰士',
+        role: '衝向敵人，大劍橫掃前方，一次打中多隻',
+        price: 120,
+        maxHp: 120, // Lv1 的血量（乘上等級加成）
+        color: '#8a5a3a',
+        speed: 5,
+        attackRange: 2.2,
+        cooldown: 1.4,
+        damageRatio: 1.2,
+        cleaveRadius: 2.6, // 橫掃範圍
+        cleaveAngle: 2.2, // 橫掃角度（弧度）
+      },
+      rogue: {
+        name: '盜賊',
+        role: '動作很快，連續刺擊單一目標，優先處理弓手',
+        price: 100,
+        maxHp: 70,
+        color: '#3d3d4a',
+        speed: 7,
+        attackRange: 1.5,
+        cooldown: 0.55,
+        damageRatio: 0.5,
+      },
+      wizard: {
+        name: '巫師',
+        role: '待在你身邊，朝遠處的敵人丟火球，範圍爆炸',
+        price: 200,
+        maxHp: 60,
+        color: '#4a3a9a',
+        speed: 5,
+        attackRange: 12,
+        cooldown: 2.4,
+        damageRatio: 1.0,
+        fireballSpeed: 13,
+        blastRadius: 2.4,
+      },
+      priest: {
+        name: '神官',
+        role: '持續幫你回血，每隔一段時間大量治療',
+        price: 180,
+        maxHp: 70,
+        color: '#e8e2cf',
+        speed: 5,
+        regenPerSecond: 1.2, // 每秒回血（乘上等級加成）
+        healInterval: 10,
+        healFraction: 0.2, // 大量治療：最大血量的比例（乘上等級加成）
+      },
+      hero: {
+        name: '勇者',
+        role: '強力近戰，並讓你的斬擊傷害提高',
+        price: 500,
+        maxHp: 150,
+        color: '#d9b23a',
+        speed: 6,
+        attackRange: 2.3,
+        cooldown: 1.1,
+        damageRatio: 1.5,
+        auraDamage: 0.2, // 玩家斬擊傷害加成（乘上等級加成）
+      },
+    },
+    fireball: {
+      color: '#ff8a2a',
+      size: 0.35,
+      maxActive: 12,
+      lifetime: 2,
+    },
+  },
+
+  save: {
+    progressKey: 'diagonal-slash:progress',
+    settingsKey: 'diagonal-slash:settings',
+    version: 1, // 存檔格式版本；格式改變時遞增，舊檔會被當成沒有存檔
+    autosaveInterval: 10, // 秒
+  },
+
+  // 設定的預設值（玩家在暫停選單調整後會存起來）
+  defaultSettings: {
+    volume: 0.8, // 0..1，乘上 audio.masterVolume
+    musicVolume: 0.7, // 0..1，背景音樂（再乘上 volume 與 audio.music.volume）
+    muted: false,
+    showFps: true,
+  },
+
+  audio: {
+    masterVolume: 0.55,
+    minInterval: 0.035, // 同一種音效的最短間隔（秒），避免疊太多
+    // 背景音樂（循環播放）；音檔原本很大聲，壓在音效底下
+    music: {
+      enabled: true,
+      tracks: {
+        main: 'assets/music/steel_against_the_sky.mp3',
+        boss: 'assets/music/crown_of_broken_blades.mp3', // Boss 在場時
+      },
+      crossfade: 1.6, // 切換曲目的交叉淡入淡出秒數
+      restartOnEnter: ['boss'], // 這些曲目每次切進來都從頭播放
+      volume: 0.32,
+      fadeIn: 2.5, // 開始播放時的淡入秒數
+      duckFactor: 0.35, // 暫停選單開著時的音量比例
+      duckFade: 0.4,
+    },
+  },
+
+  // 精英怪：可套用在任何一般種類上。體型大、血厚、經驗多，讓傷害成長有意義（需要多刀）
+  elite: {
+    minLevel: 3, // 玩家達到此等級後才會出現（Boss 不會是精英）
+    chancePerLevel: 0.04, // 每級增加的出現機率（從 minLevel 起算）
+    chanceMax: 0.35,
+    scale: 1.4,
+    hpMultiplier: 5,
+    xpMultiplier: 4,
+    damageMultiplier: 1.5,
+    speedMultiplier: 0.8,
+    tint: '#ff8a7a', // 乘在頂點色上
+  },
+
+  progression: {
+    maxLevel: 30,
+    // 升到下一級所需經驗：round(xpBase * level ^ xpGrowth)
+    xpBase: 30,
+    xpGrowth: 1.45,
+    healOnLevelUp: 1, // 升級時回復最大血量的比例
+    shockwaveRadius: 5, // 升級震波：把附近怪物推開
+    shockwaveSpeed: 12,
+    trauma: 0.3,
+  },
+
+  // 斬擊隨等級成長（以 slash 的基礎值為起點）
+  slashGrowth: {
+    lengthPerLevel: 0.08, // 有效長度（螢幕短邊比例）
+    lengthMax: 2.4,
+    paddingPerLevel: 3, // 判定粗細（CSS px）
+    paddingMax: 60,
+    damagePerLevel: 0.75,
+    targetsEveryLevels: 2, // 每幾級可多砍一隻
+    targetsMax: 12,
+  },
+
+  slash: {
+    // 以下為等級 1 的基礎值；依 slashGrowth 隨等級放大
+    maxLength: 0.9, // 一筆劃的有效長度，佔螢幕短邊的比例
+    minSpeed: 350, // 低於此速度（CSS px／秒）的滑動不算斬擊
+    hitPadding: 10, // 判定粗細：包圍盒向外擴張多少 CSS px
+    damage: 1,
+    maxTargets: 3, // 一筆劃最多砍中幾隻
+  },
+
+  trail: {
+    fadeTime: 0.3, // 刀光淡出時間（秒）
+    coreWidth: 5, // CSS px
+    glowWidth: 18,
+    coreColor: '#ffffff',
+    glowAlpha: 0.55,
+    weakAlpha: 0.25, // 太慢或超過有效長度的部分：較暗、無光暈
+    // 依等級改變刀光顏色（rgb，供 rgba() 使用）；粗細隨判定粗細放大
+    tiers: [
+      { level: 1, glow: '255, 196, 92' },
+      { level: 5, glow: '110, 215, 255' },
+      { level: 10, glow: '190, 130, 255' },
+      { level: 20, glow: '255, 80, 80' },
+    ],
+    widthScaleMax: 2.5,
+  },
+
+  physics: {
+    gravity: -18, // 比真實重力強一點，倒塌比較俐落
+    blockFriction: 0.8,
+    blockRestitution: 0.05,
+  },
+
+  village: {
+    blockSize: 0.5, // 建築方塊邊長（公尺）
+    // 建築擺放：type 對應 game/buildingTemplates.js；rot 為 0 或 90（度）
+    layout: [
+      { type: 'cottage', x: -7, z: -16, rot: 0 },
+      { type: 'longhouse', x: 6, z: -18, rot: 0, indestructible: true }, // 冒險者公會
+      { type: 'tower', x: 0, z: -27, rot: 0 },
+      { type: 'shed', x: -12, z: -24, rot: 90 },
+      { type: 'cottage', x: 13, z: -8, rot: 90 },
+    ],
+    colors: {
+      stone: '#8f8b84',
+      plaster: '#e4d5b0',
+      timber: '#5b3a24',
+      roof: '#9a3a28',
+      door: '#4a2c18',
+    },
+    colorJitter: 0.06, // 每塊顏色的隨機明暗，讓牆面不死板
+    collisionRadius: 0.35, // 玩家與建築碰撞時的半徑
+  },
+
+  // Quaternius RPG Characters（CC0）：主角與同伴的動畫模型（載入失敗時改用方塊人）
+  characterModels: {
+    enabled: true,
+    path: 'assets/characters/',
+    // 角色 → 模型檔、身高（公尺）、色調（乘在貼圖上）、攻擊動作、武器放大
+    player: { file: 'Warrior', height: 1.85, attack: 'Sword_AttackFast' },
+    companions: {
+      warrior: { file: 'Warrior', height: 2.0, tint: '#b8c2d6', attack: 'Sword_AttackFast', weapon: 'Warrior_Sword', weaponScale: 1.6 },
+      rogue: { file: 'Rogue', height: 1.75, attack: 'Dagger_Attack' },
+      wizard: { file: 'Wizard', height: 1.9, attack: 'Spell1' },
+      priest: { file: 'Cleric', height: 1.85, attack: 'Spell2' },
+      hero: { file: 'Monk', height: 1.95, tint: '#ffe2a0', attack: 'Attack' },
+    },
+    clips: { idle: 'Idle', walk: 'Walk', run: 'Run', hit: 'RecieveHit', death: 'Death' },
+    walkReferenceSpeed: 2.2, // 動作「正常速度」對應的移動速度（公尺／秒），用來調整播放速度
+    runReferenceSpeed: 5.5,
+    runThreshold: 3.4, // 移動速度超過此值改播跑步
+    attackAnimTime: 0.45, // 攻擊動作播放多久
+    hitAnimTime: 0.35,
+  },
+
+  // Quaternius Ultimate Monsters 動畫怪物（載入失敗時改用 entities/monsterModels.js 的方塊模型）
+  monsterModels: {
+    enabled: true,
+    path: 'assets/monsters/',
+    // 敵人種類 → 模型檔與基本身高（公尺，再乘上各種類／精英的體型倍率）
+    types: {
+      goblin: { file: 'Orc', height: 1.75 },
+      runner: { file: 'Ninja', height: 1.55 },
+      archer: { file: 'Tribal', height: 1.8 },
+      brute: { file: 'Yeti', height: 1.9 },
+      boss: { file: 'Demon', height: 2.1 },
+      // 區域魔王
+      skullWarlord: { file: 'Orc_Skull', height: 2.1 },
+      frostDemon: { file: 'BlueDemon', height: 2.1 },
+      mushroomKing: { file: 'MushroomKing', height: 2.1 },
+    },
+    // 動作：clip 名稱與「正常速度」對應的移動速度（公尺／秒），用來調整播放速度讓腳步不打滑
+    clips: {
+      idle: 'Idle',
+      walk: 'Walk',
+      run: 'Run',
+      attack: 'Punch',
+      aim: 'Weapon', // 弓手拉弓、Boss 蓄力
+      hit: 'HitReact',
+    },
+    walkReferenceSpeed: 1.8,
+    runReferenceSpeed: 4.2,
+    runThreshold: 3.2, // 移動速度超過此值改播跑步
+    fadeTime: 0.15, // 動作切換的淡入淡出（秒）
+    attackAnimTime: 0.45, // 近戰攻擊動作播放多久
+    hitAnimTime: 0.3,
+    flashIntensity: 0.9,
+    windupIntensity: 0.8,
+  },
+
+  // Quaternius Medieval Village MegaKit 模型建築（載入失敗時改用 village 的方塊建築）
+  villageModels: {
+    enabled: true,
+    path: 'assets/village/',
+    pieces: [
+      'Wall_Plaster_Straight',
+      'Wall_Plaster_Door_Round',
+      'Wall_Plaster_Window_Wide_Round',
+      'Wall_Plaster_WoodGrid',
+      'Wall_UnevenBrick_Straight',
+      'Wall_UnevenBrick_Door_Round',
+      'Wall_UnevenBrick_Window_Wide_Round',
+      'Corner_Exterior_Wood',
+      'Floor_WoodDark',
+      'Floor_UnevenBrick',
+      'Door_1_Round',
+      'Window_Wide_Round1',
+      'Roof_RoundTiles_4x4',
+      'Roof_RoundTiles_4x6',
+      'Roof_RoundTiles_6x6',
+      'Roof_RoundTiles_6x8',
+      'Roof_Front_Brick4',
+      'Roof_Front_Brick6',
+      'Roof_Tower_RoundTiles',
+      'Prop_Chimney',
+    ],
+    // 材質名稱 → 底色貼圖（public/assets/village/textures/*.jpg）與切口顏色
+    materials: {
+      MI_WoodTrim: { texture: 'woodtrim', cap: '#6e4a2c' },
+      MI_WoodTrim_Wear: { texture: 'woodtrim', cap: '#6e4a2c', castShadow: false }, // 窗框：三角形多、陰影不明顯
+      MI_Plaster: { texture: 'plaster', cap: '#d8c9a6' },
+      MI_RockTrim: { texture: 'rocktrim', cap: '#8d8780' },
+      MI_Brick: { texture: 'brick', cap: '#8d8780' },
+      MI_UnevenBrick: { texture: 'unevenbrick', cap: '#8d8780' },
+      MI_RedBrick: { color: '#9c5a44', cap: '#8a4a36' },
+      MI_RoundTiles: { texture: 'roundtiles', cap: '#7a3524' },
+      MI_MetalOrnaments: { texture: 'metal', cap: '#555a60' },
+      MI_WindowGlass: { color: '#cfe3f2', opacity: 0.35, cap: '#cfe3f2', castShadow: false },
+    },
+    defaultCap: '#9c8f7a',
+    gridSize: 2, // 牆面模組寬度（公尺）
+    storyHeight: 3.12, // 一層樓高（牆面模組高度）
+    // 建築擺放：type 對應 game/villageTemplates.js；rot 為 0 或 90（度）
+    villages: VILLAGES,
+    // 遠景投影（impostor）：離村莊中心超過 fullDetailDistance 就只畫一張預先拍好的投影圖（1 個 draw call）
+    lod: {
+      fullDetailDistance: 100, // 公尺（從村莊中心算）
+      hysteresis: 10, // 切換的緩衝，避免在邊界來回切換
+      maxDistance: 380, // 超過這個距離連投影圖都不畫（鏡頭的 far 是 400）
+      resolution: 1024, // 投影圖寬度（px），高度依村莊比例
+      hazeNear: 0.25, // 投影圖混入天空色的比例：fullDetailDistance 時
+      hazeFar: 0.8, // maxDistance 時（越遠越淡，像遠山）
+    },
+    maxCutsPerBuilding: 3, // 同一棟最多被切幾次（每次切都會多一個 clipping plane）
+    minColliderHalf: 0.06, // 很薄的零件（地板）碰撞盒的最小半厚度
+  },
+
+  building: {
+    cutMinLevel: 5, // 達到此等級才能斬斷建築
+    tooLowCooldown: 3, // 「等級不足」提示的間隔（秒）
+    minMovingBlocks: 2, // 切下的部分少於此數就不算切開
+    slidePush: 5, // 切下部分沿切面滑落的初速度
+    outwardPush: 2.5, // 沿法線離開的初速度
+    tipSpin: 1.2, // 往外翻倒的角速度（弧度／秒）
+    // 刀切面很光滑：切下後一小段時間內摩擦力很低，讓上半部滑得下來；落地或時間到才恢復
+    slideFriction: 0.08,
+    slideTime: 2,
+    settleTime: 2.5, // 碎塊靜止後多久開始消失
+    maxLifetime: 10, // 碎塊最多存在多久
+    vanishTime: 1.2, // 消失動畫：方塊依序縮小
+    maxDebris: 6, // 同時存在的碎塊上限，超過時最舊的提早消失
+    repairTime: 180, // 被切過的建築幾秒後由村民修好（每切一次重新計時；0 = 不修，重新載入才恢復）
+    repairSoundDistance: 40, // 修好時玩家在這個距離內才播放音效
+    hitStop: 0.12,
+    trauma: 0.6,
+  },
+
+  // 砍樹：松樹與闊葉樹可以一刀兩段（石頭不行）
+  trees: {
+    cutMinLevel: 1, // 達到此等級才能砍樹
+    cutRange: 24, // 只判定玩家周圍這個距離內的樹（公尺）
+    maxPerStroke: 3, // 一筆劃最多砍倒幾棵（不佔怪物的連砍數）
+    capColor: '#d9b47a', // 切口的木頭顏色
+    maxCutOffset: 0.4, // 切割平面離樹幹中心最多多遠（公尺），確保切得到
+    splitThreshold: 0.5, // 切面法線的垂直分量小於此值視為「直劈」：整棵縱向剖開往兩側倒
+    fallAccel: 6, // 倒下的角加速度（弧度／秒²）
+    maxFallAngle: 1.45, // 倒到幾乎平躺（弧度）
+    fallBounce: 0.25, // 倒地時的反彈
+    lifetime: 4.5, // 倒下的樹（含樹樁）存在多久（秒）
+    fadeTime: 0.8,
+    chipParticles: 10, // 切口噴出的木屑（煙塵粒子）
+    landParticles: 22, // 倒地時揚起的煙塵
+    hitStop: 0.04,
+    trauma: 0.15,
+  },
+
+  dust: {
+    maxParticles: 500,
+    color: '#cdbb9a',
+    size: 0.9, // 公尺
+    lifetime: 1.4,
+    riseSpeed: 1.2,
+    spread: 1.6,
+    drag: 1.8,
+    cutParticlesPerBlock: 1, // 沿切口每塊方塊噴出幾顆
+    maxCutParticles: 140,
+    impactParticles: 40,
+  },
+
+  levelUpFx: {
+    duration: 1.0, // 秒
+    ringColor: '#ffe27a',
+    ringMaxRadius: 5,
+    beamColor: '#fff2b0',
+    beamHeight: 6,
+    beamRadius: 0.9,
+  },
+
+  slice: {
+    lifetime: 1.3, // 兩半存在多久（秒）
+    fadeTime: 0.5, // 最後多久開始淡出
+    pushSpeed: 3.5, // 沿切面法線推開的速度
+    upSpeed: 3.5,
+    spinSpeed: 7, // 弧度／秒
+    gravity: 20,
+    bounce: 0.3,
+    groundFriction: 0.6,
+    capColor: '#8c1c1c', // 切口顏色
+  },
+
+  feedback: {
+    hitStop: 0.07, // 命中停頓（秒）
+    hitStopMax: 0.14, // 連砍時停頓累加的上限
+    killTrauma: 0.35, // 擊殺造成的畫面震動量（0..1）
+    hurtTrauma: 0.5,
+    shakeMaxOffset: 0.35, // trauma=1 時的最大位移（公尺）
+    shakeDecay: 2.2, // 每秒衰減的 trauma
+  },
+
+  camera: {
+    // 固定方位的第三人稱鏡頭（相對玩家的位移）。
+    // 俯角約 22°，畫面上緣可看到一點天空。
+    offset: [0, 6.5, 12],
+    lookAtHeight: 1.5,
+    followSharpness: 8, // 越大跟得越緊
+  },
+
+  input: {
+    // 觸控分區：螢幕左側這個比例為搖桿區，右側為斬擊區（滑鼠斬擊不受限）
+    touchSplit: 0.5,
+    joystick: {
+      radius: 56, // 底座半徑（CSS px）
+      knobRadius: 26,
+      deadZone: 0.12, // 0..1
+      restMargin: 36, // 靜止時距左下角的距離（CSS px）
+    },
+  },
+
+  ui: {
+    fpsUpdateInterval: 0.5, // 秒
+  },
+};

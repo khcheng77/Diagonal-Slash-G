@@ -1,0 +1,42 @@
+import './style.css';
+import { Game } from './game/Game.js';
+import { config } from './config.js';
+import { loadVillageAssets } from './game/villageAssets.js';
+import { loadMonsterAssets } from './game/monsterAssets.js';
+import { loadCharacterAssets } from './game/characterAssets.js';
+
+/** 載入外部模型（失敗時改用內建方塊模型，遊戲照常進行） */
+async function loadAssets() {
+  const tryLoad = async (enabled, load, label) => {
+    if (!enabled) return null;
+    try {
+      return await load();
+    } catch (err) {
+      console.warn(`${label}載入失敗，改用內建方塊模型：`, err);
+      return null;
+    }
+  };
+  const [village, monsters, characters] = await Promise.all([
+    tryLoad(config.villageModels.enabled, loadVillageAssets, '建築模型'),
+    tryLoad(config.monsterModels.enabled, loadMonsterAssets, '怪物模型'),
+    tryLoad(config.characterModels.enabled, loadCharacterAssets, '角色模型'),
+  ]);
+  return { village, monsters, characters };
+}
+
+const loading = document.createElement('div');
+loading.className = 'loading';
+loading.textContent = '載入中…';
+document.body.appendChild(loading);
+
+const assets = await loadAssets();
+loading.remove();
+
+const game = new Game(document.getElementById('app'), assets);
+game.start();
+
+if (import.meta.env.DEV) {
+  // 方便在 console 除錯／即時調整數值
+  window.__game = game;
+  window.__config = config;
+}

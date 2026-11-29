@@ -1,0 +1,789 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #cfe3f2;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* 防止手機上的捲動、縮放、長按選取 */
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app,
+#app canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.fps {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #e8ffe8;
+  font: 12px/1.3 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  pointer-events: none;
+  white-space: pre;
+  z-index: 10;
+}
+
+.joystick {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+  display: none;
+}
+
+.joystick.visible {
+  display: block;
+}
+
+.joystick.active {
+  opacity: 1;
+}
+
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.slash-trail {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 56vw);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: center;
+  pointer-events: none;
+  z-index: 10;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.hud-level {
+  grid-row: span 3;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1b8, #e0a526 60%, #8a5a10);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: #3b2500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.hud-level-label {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.hud-level-num {
+  font-size: 18px;
+}
+
+.hud.level-up .hud-level {
+  animation: level-pulse 0.6s ease-out;
+}
+
+@keyframes level-pulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); box-shadow: 0 0 22px 6px rgba(255, 220, 120, 0.9); }
+  100% { transform: scale(1); }
+}
+
+.bar {
+  position: relative;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.bar.xp {
+  height: 11px;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.2s ease-out;
+}
+
+.hp .bar-fill {
+  background: linear-gradient(180deg, #ff7676, #c62828);
+}
+
+.hud.hurt .hp {
+  box-shadow: 0 0 10px 2px rgba(255, 40, 40, 0.8);
+}
+
+.xp .bar-fill {
+  background: linear-gradient(180deg, #ffe48a, #d8a017);
+}
+
+.bar-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.xp .bar-text {
+  font-size: 9px;
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #fff;
+  font-size: 11px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.hud-gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #ffe08a;
+}
+
+.coin {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, #f0b828 60%, #a8740c);
+  box-shadow: 0 0 0 1px rgba(90, 60, 0, 0.6);
+}
+
+/* 窄螢幕：放在 FPS 下方，避免重疊 */
+@media (max-width: 640px) {
+  .hud {
+    top: calc(max(8px, env(safe-area-inset-top)) + 42px);
+    left: max(8px, env(safe-area-inset-left));
+    transform: none;
+    /* 右上角留給暫停按鈕（44px + 間距） */
+    width: min(320px, calc(100vw - 16px - 56px));
+  }
+}
+
+/* ---------- 提示橫幅 ---------- */
+.banner {
+  position: fixed;
+  left: 50%;
+  top: 24%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.banner.show {
+  animation: banner 2.2s ease-out forwards;
+}
+
+.banner-title {
+  font-size: clamp(28px, 7vw, 48px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffe27a;
+  -webkit-text-stroke: 1px #6b4300;
+  text-shadow: 0 0 18px rgba(255, 200, 60, 0.85), 0 3px 0 #6b4300;
+}
+
+.banner[data-tone='red'] .banner-title {
+  color: #ff8080;
+  -webkit-text-stroke: 1px #5a0000;
+  text-shadow: 0 0 18px rgba(255, 40, 40, 0.8), 0 3px 0 #5a0000;
+}
+
+.banner-line {
+  margin-top: 4px;
+  font-size: clamp(12px, 3.4vw, 15px);
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+@keyframes banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  20% { transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
+}
+
+/* ---------- Boss 血條 ---------- */
+.boss-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(560px, 70vw);
+  pointer-events: none;
+  z-index: 10;
+  display: none;
+  text-align: center;
+}
+
+.boss-bar.visible {
+  display: block;
+}
+
+.boss-name {
+  color: #ffe0d0;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  margin-bottom: 3px;
+}
+
+.bar.boss {
+  height: 14px;
+}
+
+.boss .bar-fill {
+  background: linear-gradient(180deg, #d94cff, #7a1a9e);
+}
+
+/* 手機：左下有搖桿，Boss 血條移到 HUD 下方 */
+@media (max-width: 640px) {
+  .boss-bar {
+    bottom: auto;
+    top: calc(max(8px, env(safe-area-inset-top)) + 112px);
+    left: max(8px, env(safe-area-inset-left));
+    transform: none;
+    width: min(320px, calc(100vw - 16px));
+    text-align: left;
+  }
+}
+
+/* ---------- 暫停 ---------- */
+.pause-btn {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  z-index: 15;
+  padding: 0;
+}
+
+.pause-btn span {
+  width: 5px;
+  height: 18px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.pause-btn.hidden {
+  display: none;
+}
+
+.pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 20, 0.55);
+  backdrop-filter: blur(2px);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.pause-overlay.open {
+  display: flex;
+}
+
+.pause-panel {
+  width: min(380px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 16px;
+  background: #f6efe0;
+  color: #2a2116;
+  border: 3px solid #6b4a2b;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+}
+
+.pause-panel h2 {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 24px;
+  letter-spacing: 0.2em;
+  color: #5a3a1a;
+}
+
+.pause-stats {
+  text-align: center;
+  font-size: 13px;
+  color: #6b5a44;
+  margin-bottom: 14px;
+}
+
+.pause-panel button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pause-primary {
+  border: 2px solid #7a5212;
+  background: linear-gradient(180deg, #f3c552, #d89a1c);
+  color: #3b2500;
+  font-size: 16px !important;
+}
+
+.pause-danger {
+  margin-top: 14px;
+  border: 2px solid #b04a3a;
+  background: transparent;
+  color: #a03a2a;
+}
+
+.pause-danger.confirm {
+  background: #c0392b;
+  color: #fff;
+}
+
+.pause-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(107, 74, 43, 0.25);
+}
+
+.pause-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.pause-row input[type='range'] {
+  flex: 1;
+  accent-color: #c4861a;
+  touch-action: none;
+}
+
+.pause-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: #c4861a;
+}
+
+.pause-value {
+  width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-help summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 32px;
+  line-height: 32px;
+}
+
+.pause-help p {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.pause-note {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.fps.hidden {
+  display: none;
+}
+
+/* ---------- 載入中 ---------- */
+.loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5a3a1a;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  z-index: 40;
+}
+
+/* ---------- 金幣浮字 ---------- */
+.gold-popup {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: none;
+  pointer-events: none;
+  z-index: 8;
+  font-weight: 800;
+  font-size: 16px;
+  color: #ffe08a;
+  -webkit-text-stroke: 0.5px #6b4300;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+/* ---------- 指引箭頭（商店、村莊） ---------- */
+.compass {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.compass-row {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.compass-row.visible {
+  display: flex;
+}
+
+.compass-arrow {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* ---------- 商店 ---------- */
+.shop-panel {
+  width: min(460px, 100%);
+}
+
+.shop-gold {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #8a5a10;
+  margin-bottom: 10px;
+}
+
+.shop-gold .coin {
+  width: 16px;
+  height: 16px;
+}
+
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.shop-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(107, 74, 43, 0.08);
+  border: 1px solid rgba(107, 74, 43, 0.2);
+}
+
+.shop-swatch {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 2px solid rgba(0, 0, 0, 0.25);
+}
+
+.shop-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-name {
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.shop-level {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #8a6a44;
+}
+
+.shop-role {
+  font-size: 12px;
+  color: #5a4a36;
+  margin-top: 2px;
+}
+
+.shop-stat {
+  font-size: 11px;
+  color: #7a6a54;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.pause-panel .shop-buy {
+  flex: none;
+  width: 76px;
+  min-height: 48px;
+  border: 2px solid #7a5212;
+  background: linear-gradient(180deg, #f3c552, #d89a1c);
+  color: #3b2500;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.pause-panel .shop-buy:disabled {
+  border-color: #b8ab96;
+  background: #e3dccd;
+  color: #9a8e7a;
+  cursor: default;
+}
+
+.shop-downed {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #b03a2e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pause-panel .shop-buy.revive:not(:disabled) {
+  border-color: #2e7a3a;
+  background: linear-gradient(180deg, #8de09a, #3fae55);
+  color: #0f3a18;
+}
+
+/* ---------- 同伴血條 ---------- */
+.party {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  top: calc(max(8px, env(safe-area-inset-top)) + 114px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.party-member {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.party-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.party-name {
+  min-width: 4.2em;
+  white-space: nowrap;
+}
+
+.party-bar {
+  width: 56px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.party-bar i {
+  display: block;
+  height: 100%;
+  background: #6fdc7f;
+}
+
+.party-member.hurt .party-bar i {
+  background: #ffb347;
+}
+
+.party-member.down {
+  opacity: 0.55;
+}
+
+.party-member.down .party-name::after {
+  content: '倒下';
+  margin-left: 4px;
+  color: #ff8a80;
+}
+
+/* 手機：HUD 在左上且較寬，同伴血條移到右下角（不攔截觸控，不影響斬擊） */
+@media (max-width: 640px) {
+  .party {
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* 手機：HUD 在左上且較寬，指引箭頭移到 HUD 下方；Boss 血條讓出右側給箭頭 */
+@media (max-width: 640px) {
+  .compass {
+    top: calc(max(8px, env(safe-area-inset-top)) + 122px);
+  }
+
+  .boss-bar {
+    width: min(320px, calc(100vw - 150px));
+  }
+}
+
+/* 倒下時的全畫面淡出（暫停選單之下） */
+.screen-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.screen-fade.active {
+  pointer-events: auto;
+  touch-action: none;
+}
+.screen-fade-text {
+  color: #e8d9b8;
+  font-size: clamp(18px, 4vw, 28px);
+  letter-spacing: 0.2em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+/* 小地圖：桌機在左下角；手機在右側、指引箭頭下方（不攔截觸控） */
+.minimap {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .minimap {
+    left: auto;
+    bottom: auto;
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(8px, env(safe-area-inset-top)) + 216px); /* 指引箭頭最多三行（商店、村莊、教堂） */
+  }
+}
+
+/* 修繕費：紅色的「-N」浮字、HUD 上的欠款 */
+.gold-popup.cost {
+  color: #ff8a80;
+  -webkit-text-stroke: 0.5px #6b0000;
+}
+
+.hud-debt {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 700;
+  color: #ff8a80;
+}
+
+/* 在教堂周邊回血中：血條發出綠光 */
+.hud.healing .bar.hp {
+  box-shadow: 0 0 10px 2px rgba(150, 255, 180, 0.75);
+}
+
+.hud.healing .bar.hp .bar-fill {
+  filter: saturate(0.6) brightness(1.25) hue-rotate(80deg);
+}
