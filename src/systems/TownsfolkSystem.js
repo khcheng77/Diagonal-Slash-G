@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config.js';
 import { roads, inWater, crossesWater } from '../game/waterways.js';
 import { Townsfolk } from '../entities/Townsfolk.js';
+import { isOnScreen } from '../utils/screenMath.js';
 
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -315,10 +316,11 @@ export class TownsfolkSystem {
     const stars = this.wanted.stars;
     const damage = pc.damage + pc.damagePerStar * Math.max(0, stars - 1);
     if (p.ranged) {
-      if (d > pc.rangedRange * 0.85) p.moveToward(dt, pp.x, pp.z, p.speed, 0);
+      // 和弓手一樣：在畫面外就走近玩家，只有在畫面內才丟飛刀
+      if (d > pc.rangedRange * 0.85 || !p.onScreen) p.moveToward(dt, pp.x, pp.z, p.speed, pc.attackRange);
       else if (d < pc.rangedMinRange) p.moveDir(dt, p.position.x - pp.x, p.position.z - pp.z, p.speed * 0.7);
       else p.stop(dt);
-      if (d <= pc.rangedRange && p.cooldown <= 0 && this._canSee(p, player)) {
+      if (p.onScreen && d <= pc.rangedRange && p.cooldown <= 0 && this._canSee(p, player)) {
         p.cooldown = pc.rangedCooldown * rand(0.85, 1.15);
         p.triggerAttack();
         _from.set(p.position.x, p.position.y + 1.5, p.position.z);
@@ -336,6 +338,16 @@ export class TownsfolkSystem {
   }
 
   // ---------- 渲染 ----------
+
+  /** 每幀（鏡頭更新後）：飛刀警察記下自己是否在畫面內 */
+  markOnScreen(camera) {
+    const margin = config.townsfolk.police.onScreenMargin;
+    for (const p of this.people) {
+      if (!p.ranged) continue;
+      _from.set(p.position.x, p.position.y + 1, p.position.z);
+      p.onScreen = isOnScreen(_from, camera, margin, _to);
+    }
+  }
 
   render(alpha, animDt) {
     for (const p of this.people) {

@@ -72,6 +72,7 @@ export class Monster {
     this.windupTimer = 0; // > 0：蓄力中（發紅光、不移動）
     this.summonTimer = 0;
     this.strafeDir = 1;
+    this.onScreen = false; // 弓手：上一幀是否在畫面內（MonsterSpawner.markOnScreen 每幀更新）
     this.age = 0;
     this.bobPhase = 0;
   }
@@ -284,9 +285,13 @@ export class Monster {
     };
   }
 
-  /** 弓手：保持距離、繞圈，拉弓（發光）後射箭 */
+  /** 弓手：保持距離、繞圈，拉弓（發光）後射箭。只在畫面內射擊；在畫面外就走近玩家 */
   _ranged(dt, dist, ux, uz) {
     const d = this.def;
+    if (!this.onScreen) {
+      this.windupTimer = 0; // 拉弓中被移出畫面：取消
+      return { wantX: ux * this.speed, wantZ: uz * this.speed, event: null };
+    }
     if (this.windupTimer > 0) {
       this.windupTimer -= dt;
       if (this.windupTimer <= 0) {

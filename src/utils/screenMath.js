@@ -69,3 +69,15 @@ export function projectBoxToScreen(box, matrix, camera, tmp) {
   }
   return [minX, minY, maxX, maxY];
 }
+
+/**
+ * 世界座標的點是否在畫面內（四邊各留 margin，NDC 單位：0.1 ≈ 畫面寬／高的 5%）。
+ * @param {{x:number, y:number, z:number}} p
+ * @param {import('three').Camera} camera
+ * @param {import('three').Vector3} tmp 暫存用
+ */
+export function isOnScreen(p, camera, margin, tmp) {
+  tmp.set(p.x, p.y, p.z).project(camera);
+  const lim = 1 - margin;
+  return tmp.z < 1 && Math.abs(tmp.x) <= lim && Math.abs(tmp.y) <= lim;
+}

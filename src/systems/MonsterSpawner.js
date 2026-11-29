@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config.js';
 import { Monster } from '../entities/Monster.js';
 import { heightAt, normalAt } from '../game/terrain.js';
+import { isOnScreen } from '../utils/screenMath.js';
 
 const _up = new THREE.Vector3(0, 1, 0);
 const _nrm = new THREE.Vector3();
@@ -327,6 +328,16 @@ export class MonsterSpawner {
       if (monster.isBoss) continue;
       const d = Math.hypot(monster.position.x - x, monster.position.z - z);
       if (d < radius) monster.knockback(x, z, speed * (1 - d / radius) + speed * 0.3);
+    }
+  }
+
+  /** 每幀（鏡頭更新後）：遠距離攻擊的怪物（弓手）記下自己是否在畫面內，只有在畫面內才會射箭 */
+  markOnScreen(camera) {
+    for (const m of this.monsters) {
+      if (m.def.behavior !== 'ranged') continue;
+      _v3.copy(m.position);
+      _v3.y += 1.0 * m.size;
+      m.onScreen = isOnScreen(_v3, camera, m.def.onScreenMargin ?? 0, _scl);
     }
   }
 

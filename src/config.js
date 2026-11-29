@@ -670,6 +670,8 @@ export const config = {
       keepMin: 7, // 與玩家保持的距離範圍（公尺）
       keepMax: 11,
       shootRange: 14,
+      // 只有在畫面內（四邊再往內縮 onScreenMargin，NDC）才會拉弓；在畫面外會走近玩家，拉弓中被移出畫面就取消
+      onScreenMargin: 0.12,
       drawTime: 0.6, // 拉弓時間（會發光，可預判）
       shootCooldown: 2.6,
     },
@@ -902,6 +904,7 @@ export const config = {
       attackCooldown: 1.1,
       rangedRange: 14,
       rangedMinRange: 6, // 太近時往後退
+      onScreenMargin: 0.12, // 飛刀警察只在畫面內（四邊往內縮，NDC）才丟飛刀
       rangedCooldown: 2.4,
       sightRange: 20, // 這個距離內、沒有隔著河或城牆就算「看到」玩家
       radius: 0.4,

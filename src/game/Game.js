@@ -833,6 +833,9 @@ export class Game {
     this.cameraFollow.update(this._focus, frameDt);
     this.world.follow(this.camera, this._focus);
     this.buildings.updateView?.(this._focus);
+    this.camera.updateMatrixWorld();
+    this.spawner.markOnScreen(this.camera); // 弓手只在畫面內射箭
+    this.townsfolk.markOnScreen(this.camera); // 飛刀警察也一樣
 
     this.renderer.render(this.scene, this.camera);
 
