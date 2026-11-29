@@ -813,9 +813,10 @@ export const config = {
         sound: 'rocket',
       },
     },
-    // 點擊判定：按下到放開不超過 tapMaxTime 秒、移動不超過 tapMaxMove px 才算點擊（否則是斬擊）
-    tapMaxTime: 0.3,
-    tapMaxMove: 14,
+    // 點擊判定：按下到放開移動不超過 tapMaxMove px 就算點擊（否則是斬擊）。
+    // 時間上限放寬：事件時間會對齊畫面更新，幀率低（城裡、手機）時一下普通的點擊會被量成 0.3～0.5 秒
+    tapMaxTime: 1.2,
+    tapMaxMove: 20,
     autoHoldDelay: 0.12, // 連發武器：按住不動超過這麼久就開始連發
     aimPadding: 30, // 點在目標投影框外這麼多 px 內也算瞄準它
     muzzleHeight: 1.35, // 槍口高度（從腳底算）
