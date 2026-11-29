@@ -37,6 +37,7 @@ import { Economy } from '../systems/Economy.js';
 import { ShopSystem } from '../systems/ShopSystem.js';
 import { CompanionSystem } from '../systems/CompanionSystem.js';
 import { GuildSystem } from '../systems/GuildSystem.js';
+import { CitySystem } from '../systems/CitySystem.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -146,7 +147,7 @@ export class Game {
     this.goldPopups = new GoldPopups();
     this.compass = new Compass([
       { key: 'shop', color: config.shop.markerColor },
-      { key: 'village', color: config.shop.villageCompassColor },
+      { key: 'city', color: config.city.compassColor },
       { key: 'chapel', color: config.chapel.compassColor },
     ]);
     this.companions = new CompanionSystem({
@@ -170,6 +171,7 @@ export class Game {
     this.chapels = new ChapelSystem(this.scene); // 教堂周邊回血
     // 倒下後在起始村莊的冒險者公會醒來
     this.guild = new GuildSystem(this.scene);
+    this.city = new CitySystem(this.scene); // 城牆內的範圍、城門、市政府
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -311,20 +313,6 @@ export class Game {
     this.sfx.setDucked(!!this.death); // 倒下演出中保持壓低
     this.input.keyboard.down.clear(); // 暫停期間放開的按鍵不要卡住
     this.loop.start();
-  }
-
-  /** 最近的村莊（不含目前所在的村莊）：給指引箭頭 */
-  _nearestVillage() {
-    const p = this.player.position;
-    let best = null;
-    for (const v of config.villageModels.villages) {
-      const dx = v.x - p.x;
-      const dz = v.z - p.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance < v.radius) continue; // 已經在這個村莊裡
-      if (!best || distance < best.distance) best = { label: v.name, dx, dz, distance };
-    }
-    return best;
   }
 
   // ---------- 商店 ----------
@@ -475,12 +463,11 @@ export class Game {
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
     this.shops.fixedUpdate(dt, this.player);
-    // 走進村莊時顯示村名
-    const village = this.buildings.villageAt?.(this.player.position) ?? null;
-    if (village !== this._village) {
-      if (village) this.banner.show(village);
-      this._village = village;
-    }
+    // 目前所在的區（小地圖標示）；走進／走出城時顯示橫幅
+    this._village = this.buildings.villageAt?.(this.player.position) ?? null;
+    const cityEvent = this.city.update(this.player.position);
+    if (cityEvent === 'enter') this.banner.show(this.city.name, config.city.enterBanner);
+    else if (cityEvent === 'leave') this.banner.show(`離開${this.city.name}`, ['城外有魔物出沒'], 'red');
     this.companions.fixedUpdate(dt, (pos, r, prev) => {
       this.buildings.resolveCircle(pos, r);
       this.chunks.resolveCircle(pos, r);
@@ -549,7 +536,7 @@ export class Game {
       this.banner.show(`欠下修繕費 ${e.debt} 金幣`, ['之後賺到的金幣會先拿去還'], 'red');
     } else if (!this._repairNoticed) {
       this._repairNoticeAt = now;
-      this.banner.show(`修繕費 -${cost} 金幣`, ['砍壞村莊的房屋、城牆或圍欄要付錢給村民修理']);
+      this.banner.show(`修繕費 -${cost} 金幣`, ['砍壞城裡的房屋或城牆要付錢給居民修理']);
     }
     this._repairNoticed = true;
   }
@@ -622,6 +609,7 @@ export class Game {
     const doors = this.shops.shops.map((s) => s.door);
     const ok = (x, z, maxR, v) =>
       !this.buildings.isBlocked(x, z, r.clearance) &&
+      !inWater(x, z, r.clearance) &&
       Math.hypot(x - v.x, z - v.z) < maxR &&
       doors.every((d) => Math.hypot(x - d.x, z - d.z) > config.shop.triggerRadius + r.shopClearance);
     return config.villageModels.villages.map((v) => {
@@ -753,7 +741,7 @@ export class Game {
     this.goldPopups.update(frameDt, this.camera);
     const shop = this.shops.nearest(this.player.position);
     this.compass.update('shop', shop && { ...shop, label: '商店' });
-    this.compass.update('village', this._nearestVillage());
+    this.compass.update('city', this.city.guide(this.player.position));
     const chapel = this.chapels.nearest(this.player.position);
     this.compass.update('chapel', chapel && !this.chapels.playerInside ? { ...chapel, label: '教堂' } : null);
     this.party.update([...this.companions.members.values()]);

@@ -1,29 +1,39 @@
 // 所有可調數值集中在這裡。程式碼中不要寫魔術數字。
 
-// 三個村莊排成三角形（畫面上方 = 世界 -z = 北）：晨風村在南（出生點），松林村在東北、河谷村在西北
-const PINE = { x: 190, z: -250 }; // 松林村中心
-const VALE = { x: -210, z: -230 }; // 河谷村中心
+// 晨星城：原本的三個村莊（晨風村、松林村、河谷村）連成一座大城市，外圍一圈石造城牆（畫面上方 = 世界 -z = 北）。
+// 城內完全整平、沒有魔物（魔物只在城外出現）；原本的三個村莊變成城裡的三個區，中間的空地蓋滿房子。
+const CITY = {
+  name: '晨星城',
+  x: -10, // 三個村莊的外接圓圓心
+  z: -222,
+  wallRadius: 248, // 城牆半徑（公尺）
+  // 城門的方向（度；0 = 東 +x、90 = 南 +z、180 = 西、270 = 北）。東門、西門避開河流穿過城牆的地方
+  gates: [30, 90, 195, 270],
+};
+const PINE = { x: 190, z: -250 }; // 松林區中心（原松林村）
+const VALE = { x: -210, z: -230 }; // 河谷區中心（原河谷村）
 
 // 商店小屋位置（不可破壞）。地形會在這些位置自動整平（見 terrain.flatZones）
 const SHOP_LOCATIONS = [
-  { x: 14, z: -32, rot: 0 }, // 晨風村北側
-  { x: PINE.x + 8, z: PINE.z + 17, rot: 0 }, // 松林村南側（讓出南門的通道）
-  { x: VALE.x - 6, z: VALE.z - 17, rot: 0 }, // 河谷村北側
+  { x: 14, z: -32, rot: 0 }, // 晨風區北側
+  { x: PINE.x + 8, z: PINE.z + 17, rot: 0 }, // 松林區南側
+  { x: VALE.x - 6, z: VALE.z - 17, rot: 0 }, // 河谷區北側
 ];
 
 /** 把相對於村莊中心的配置換成世界座標：[種類, x, z, 旋轉] */
 const around = (cx, cz, list) => list.map(([type, x, z, rot]) => ({ type, x: cx + x, z: cz + z, rot }));
+/** 世界座標的配置：[種類, x, z, 旋轉] */
+const placed = (list) => list.map(([type, x, z, rot]) => ({ type, x, z, rot }));
 
-// 村莊：中心、半徑（地形在半徑內整平）、房子配置（房子之間至少留 3 公尺巷道）
-// 遠方的村莊以「投影圖」顯示（見 villageModels.lod），走近才換成完整模型
+// 城裡的「區」：中心、半徑、房子配置（房子之間至少留 3 公尺巷道）。
+// 每個區是一個聚落：遠方的區以「投影圖」顯示（見 villageModels.lod），走近才換成完整模型。
+// 前三個是原本的村莊；其他的區是城市擴建時沿著街道蓋的房子（scripts/plan-city.mjs 用固定種子排好後寫在這裡）。
 const VILLAGES = [
   {
-    name: '晨風村',
+    name: '晨風區',
     x: -2,
     z: -24,
     radius: 36,
-    walls: 'stone', // 主要的大村莊：石造城牆（其他村莊是木圍欄）
-    areaBoss: { type: 'skullWarlord', x: -58, z: 26 }, // 村西南的巢穴（避開四個城門與道路）
     layout: [
         { type: 'cottage', x: -8, z: -15, rot: 0 },
         { type: 'longhouse', x: 7, z: -18, rot: 0, guild: true, indestructible: true }, // 冒險者公會（不可破壞）
@@ -32,20 +42,18 @@ const VILLAGES = [
         { type: 'cottage', x: 15, z: -6, rot: 90 },
         { type: 'townhouse', x: -20, z: -14, rot: 90 },
         { type: 'smallCottage', x: -19, z: -37, rot: 0 },
-        { type: 'brickHouse', x: 26, z: -32, rot: 90 }, // 讓出東門的通道
+        { type: 'brickHouse', x: 26, z: -32, rot: 90 },
         { type: 'townhouse', x: -8, z: -41, rot: 0 },
         { type: 'cottage', x: 5, z: -41, rot: 0 },
-        { type: 'longhouse', x: -30, z: -38, rot: 90 }, // 讓出西門的通道
+        { type: 'longhouse', x: -30, z: -38, rot: 90 },
         { type: 'smallCottage', x: 24, z: -10, rot: 0 },
         { type: 'brickHouse', x: 21, z: -41, rot: 0 },
     ],
   },
   {
-    name: '松林村',
+    name: '松林區',
     ...PINE,
     radius: 28,
-    walls: 'fence',
-    areaBoss: { type: 'frostDemon', x: PINE.x + 42, z: PINE.z - 44 }, // 村東北的巢穴
     layout: around(PINE.x, PINE.z, [
       ['townhouse', 0, -6, 0],
       ['cottage', -11, -4, 90],
@@ -57,38 +65,332 @@ const VILLAGES = [
     ]),
   },
   {
-    name: '河谷村',
+    name: '河谷區',
     ...VALE,
     radius: 28,
-    walls: 'fence',
-    areaBoss: { type: 'mushroomKing', x: VALE.x - 48, z: VALE.z - 54 }, // 村西北的巢穴
     layout: around(VALE.x, VALE.z, [
       ['longhouse', -8, -4, 0],
       ['cottage', 4, -8, 0],
-      ['townhouse', 15, -9, 90], // 讓出東門的通道
+      ['townhouse', 15, -9, 90],
       ['smallCottage', -2, 8, 0],
       ['brickHouse', -16, 10, 90],
       ['shed', 9, 12, 90],
     ]),
   },
+  {
+    name: '北門東坊',
+    x: 64,
+    z: -412,
+    radius: 75,
+    planned: true,
+    layout: placed([
+      ['cottage', 16, -426, 0],
+      ['tenement', 26, -425, 0],
+      ['tenement', 36, -423.5, 0],
+      ['cottage', 54, -421, 0],
+      ['townhouse', 72, -417.5, 0],
+      ['cottage', 89.5, -413.5, 0],
+      ['cityHouse', 130, -403, 0],
+      ['cityHouse', 26, -409.5, 180],
+      ['cottage', 53.5, -405.5, 180],
+      ['tenement', 93.5, -396.5, 180],
+      ['mansion', 110.5, -391, 180],
+    ]),
+  },
+  {
+    name: '北門西坊',
+    x: -99,
+    z: -398,
+    radius: 68,
+    planned: true,
+    layout: placed([
+      ['tenement', -126.5, -349, 0],
+      ['cottage', -110.5, -339.5, 180],
+      ['cottage', -101.5, -344, 180],
+      ['tenement', -146, -409, 0],
+      ['smallCottage', -136, -410, 0],
+      ['smallCottage', -126.5, -412.5, 0],
+      ['cottage', -101, -419, 0],
+      ['cityHouse', -75, -423.5, 0],
+      ['smallCottage', -63, -424, 0],
+      ['tenement', -53, -426, 0],
+      ['cityHouse', -115.5, -400, 180],
+      ['mansion', -73, -407.5, 180],
+      ['townhouse', -61.5, -409.5, 180],
+    ]),
+  },
+  {
+    name: '北門坊',
+    x: -21,
+    z: -376,
+    radius: 66,
+    planned: true,
+    layout: placed([
+      ['smallCottage', -49.5, -347, 0],
+      ['townhouse', -33.5, -341.5, 0],
+      ['brickHouse', -22.5, -335.5, 0],
+      ['tenement', -62, -336, 180],
+      ['cottage', -45.5, -329.5, 180],
+      ['tenement', -27, -427.5, 0],
+      ['tenement', -16.5, -427.5, 0],
+      ['cityHouse', -42, -411.5, 180],
+      ['cottage', -30, -412, 180],
+      ['tenement', 2.5, -398, 270],
+      ['cottage', 3.5, -388, 270],
+      ['townhouse', 5.5, -370, 270],
+      ['tenement', 5, -358, 270],
+      ['townhouse', -12.5, -406.5, 90],
+      ['cityHouse', -11.5, -394.5, 90],
+      ['cottage', -8, -361.5, 90],
+      ['cityHouse', -8.5, -343.5, 90],
+    ]),
+  },
+  {
+    name: '環路坊',
+    x: 13,
+    z: -314,
+    radius: 61,
+    planned: true,
+    layout: placed([
+      ['tenement', -6, -327.5, 0],
+      ['brickHouse', 5.5, -325.5, 0],
+      ['townhouse', 31, -331, 0],
+      ['tenement', -28.5, -320.5, 180],
+      ['longhouse', -11.5, -312, 180],
+      ['tenement', 14.5, -311, 180],
+      ['tenement', 25, -313.5, 180],
+      ['tenement', 41, -316.5, 180],
+      ['cottage', 56, -312, 180],
+      ['mansion', 65.5, -305.5, 180],
+      ['cityHouse', -14.5, -293, 90],
+      ['tenement', -4, -269.5, 270],
+      ['townhouse', 5, -306.5, 270],
+      ['townhouse', 6.5, -348, 270],
+    ]),
+  },
+  {
+    name: '河谷北坊',
+    x: -174,
+    z: -310,
+    radius: 60,
+    planned: true,
+    layout: placed([
+      ['townhouse', -213, -278, 90],
+      ['brickHouse', -201.5, -297.5, 90],
+      ['cottage', -193, -307.5, 0],
+      ['tenement', -184.5, -313.5, 0],
+      ['cityHouse', -174, -320.5, 0],
+      ['cityHouse', -163, -327, 0],
+      ['cityHouse', -152.5, -332.5, 0],
+      ['smallCottage', -135.5, -341.5, 0],
+      ['cityHouse', -197.5, -274, 270],
+      ['tenement', -193.5, -284, 270],
+      ['tenement', -158.5, -311, 180],
+      ['cottage', -126.5, -328.5, 180],
+    ]),
+  },
+  {
+    name: '松林西坊',
+    x: 120,
+    z: -303,
+    radius: 47,
+    planned: true,
+    layout: placed([
+      ['brickHouse', 89, -313.5, 0],
+      ['tenement', 113, -307.5, 0],
+      ['brickHouse', 122.5, -306, 0],
+      ['tenement', 132, -304.5, 0],
+      ['tenement', 150, -303, 0],
+      ['cottage', 158.5, -302, 0],
+      ['longhouse', 83.5, -297.5, 180],
+      ['cityHouse', 110.5, -292.5, 180],
+    ]),
+  },
+  {
+    name: '市政坊',
+    x: -9,
+    z: -217,
+    radius: 67,
+    planned: true,
+    layout: placed([
+      ['tenement', -19, -235.5, 0],
+      ['cityHouse', 21, -234.5, 0],
+      ['smallCottage', 41, -232.5, 0],
+      ['mansion', -34.5, -219, 180],
+      ['brickHouse', -17, -220.5, 180],
+      ['townhouse', -7, -220.5, 180],
+      ['tenement', 20.5, -219.5, 180],
+      ['tenement', 38, -218.5, 180],
+      ['cityHouse', -17.5, -253.5, 90],
+      ['cottage', -3.5, -234, 270],
+      ['cityHouse', -2.5, -244, 270],
+      ['brickHouse', -36.5, -165.5, 270],
+      ['cottage', -37.5, -175.5, 270],
+      ['tenement', -38.5, -187.5, 270],
+      ['mansion', -39, -199.5, 270],
+    ]),
+  },
+  {
+    name: '大道西坊',
+    x: -93,
+    z: -215,
+    radius: 65,
+    planned: true,
+    layout: placed([
+      ['longhouse', -135, -220.5, 0],
+      ['cottage', -125.5, -222, 0],
+      ['tenement', -115.5, -224.5, 0],
+      ['cityHouse', -81.5, -231, 0],
+      ['brickHouse', -71.5, -232.5, 0],
+      ['cottage', -61.5, -233.5, 0],
+      ['tenement', -134.5, -203.5, 180],
+      ['townhouse', -117.5, -208.5, 180],
+      ['smallCottage', -77.5, -217, 180],
+      ['smallCottage', -51, -178, 90],
+      ['tenement', -53, -195.5, 90],
+    ]),
+  },
+  {
+    name: '大道東坊',
+    x: 106,
+    z: -210,
+    radius: 71,
+    planned: true,
+    layout: placed([
+      ['smallCottage', 52.5, -178, 90],
+      ['tenement', 59.5, -186.5, 90],
+      ['tenement', 96.5, -212, 0],
+      ['brickHouse', 137.5, -246, 90],
+      ['tenement', 70.5, -175.5, 270],
+      ['townhouse', 100.5, -194.5, 180],
+      ['tenement', 111, -201.5, 180],
+      ['cottage', 121, -208, 180],
+      ['brickHouse', 137, -222, 270],
+      ['tenement', 148.5, -236, 270],
+      ['cityHouse', 113.5, -230.5, 0],
+      ['tenement', 123.5, -231.5, 0],
+    ]),
+  },
+  {
+    name: '河谷南坊',
+    x: -178,
+    z: -192,
+    radius: 42,
+    planned: true,
+    layout: placed([
+      ['brickHouse', -195.5, -176.5, 90],
+      ['cityHouse', -206, -184.5, 180],
+      ['cityHouse', -176, -174.5, 270],
+      ['smallCottage', -183.5, -185.5, 270],
+      ['cottage', -198.5, -199.5, 0],
+      ['cottage', -160.5, -214.5, 0],
+      ['townhouse', -155.5, -199.5, 180],
+      ['tenement', -145, -201, 180],
+    ]),
+  },
+  {
+    name: '西河畔坊',
+    x: -146,
+    z: -110,
+    radius: 35,
+    planned: true,
+    layout: placed([
+      ['cottage', -140, -87, 90],
+      ['cityHouse', -128, -98.5, 270],
+      ['cityHouse', -143.5, -112.5, 0],
+      ['smallCottage', -154, -120.5, 270],
+      ['tenement', -162.5, -130.5, 270],
+    ]),
+  },
+  {
+    name: '河畔坊',
+    x: 24,
+    z: -99,
+    radius: 64,
+    planned: true,
+    layout: placed([
+      ['townhouse', 16.5, -114.5, 0],
+      ['cottage', 27, -124, 90],
+      ['cityHouse', 7.5, -70.5, 270],
+      ['cityHouse', 41, -117, 270],
+      ['tenement', 5.5, -102.5, 0],
+      ['cityHouse', -7.5, -88.5, 180],
+      ['smallCottage', -29, -98.5, 270],
+      ['cottage', -30, -108.5, 270],
+      ['mansion', 70, -90, 180],
+      ['cityHouse', 58, -90.5, 180],
+      ['tenement', 48.5, -89.5, 180],
+      ['tenement', 38.5, -89, 180],
+      ['mansion', 20.5, -86, 180],
+      ['cityHouse', 61.5, -105.5, 0],
+      ['mansion', 35, -105, 0],
+    ]),
+  },
+  {
+    name: '東門坊',
+    x: 128,
+    z: -99,
+    radius: 58,
+    planned: true,
+    layout: placed([
+      ['cottage', 173.5, -94, 180],
+      ['cityHouse', 163.5, -94.5, 180],
+      ['brickHouse', 128, -93.5, 180],
+      ['cottage', 118, -93, 180],
+      ['cityHouse', 108, -92.5, 180],
+      ['tenement', 80, -91.5, 180],
+      ['cottage', 165.5, -109.5, 0],
+      ['cottage', 139, -109, 0],
+      ['tenement', 113, -108, 0],
+      ['mansion', 95.5, -108, 0],
+    ]),
+  },
+  {
+    name: '晨風西坊',
+    x: -68,
+    z: -59,
+    radius: 67,
+    planned: true,
+    layout: placed([
+      ['smallCottage', -81, -31, 180],
+      ['cityHouse', -97.5, -41.5, 180],
+      ['tenement', -45, -32, 0],
+      ['brickHouse', -55, -35.5, 0],
+      ['townhouse', -71.5, -43, 0],
+      ['smallCottage', -81, -48.5, 0],
+      ['cottage', -89.5, -58.5, 0],
+      ['tenement', -104.5, -71.5, 270],
+      ['townhouse', -66, -73.5, 180],
+      ['brickHouse', -48.5, -79, 180],
+      ['cityHouse', -31, -83, 180],
+      ['smallCottage', -44, -113, 90],
+    ]),
+  },
 ];
+
+// 市政府（不可破壞）：面向中央大道的廣場
+const CITY_HALL = { x: -40, z: -245, rot: 0 };
 
 // 教堂（不可破壞，周邊會持續回血）：每個村莊一間，野外另外四間。
 // 村莊裡的位置與野外的四個位置由固定種子隨機挑選（避開村莊、巢穴、商店、河流、道路、橋與山脊，彼此至少 260 公尺，
 // 而且附近地形接近平地），挑好後寫在這裡，地圖每次都一樣。
 // rot：門的方向（0 = 朝南 +z，90 = 朝東，180 = 朝北，270 = 朝西）
 const CHAPEL_LOCATIONS = [
-  { x: -14, z: 5, rot: 270, village: '晨風村' },
-  { x: PINE.x - 19, z: PINE.z + 13, rot: 0, village: '松林村' },
-  { x: VALE.x + 20, z: VALE.z + 7, rot: 180, village: '河谷村' },
+  { x: -14, z: 5, rot: 270, village: '晨風區' },
+  { x: PINE.x - 19, z: PINE.z + 13, rot: 0, village: '松林區' },
+  { x: VALE.x + 20, z: VALE.z + 7, rot: 180, village: '河谷區' },
   { x: 186, z: 432, rot: 0 },
   { x: 483, z: 269, rot: 270 },
   { x: -414, z: 31, rot: 90 },
   { x: 408, z: -455, rot: 0 },
 ];
 
-// 區域魔王的巢穴：每個村莊外圍一個
-const LAIRS = VILLAGES.map((v) => ({ ...v.areaBoss, village: v.name }));
+// 區域魔王的巢穴：城牆外三個方向各一個（避開城門與城外的道路）
+const LAIRS = [
+  { type: 'skullWarlord', x: -229, z: -3, village: '晨風區' }, // 西南
+  { type: 'frostDemon', x: 209, z: -441, village: '松林區' }, // 東北
+  { type: 'mushroomKing', x: -209, z: -459, village: '河谷區' }, // 西北
+];
 
 export const config = {
   render: {
@@ -133,8 +435,7 @@ export const config = {
     detailHeight: 1.6,
     // 平地區（出生點、村莊）：半徑內完全平坦，再往外 falloff 公尺內漸漸接回地形
     flatZones: [
-      { x: 0, z: 0, radius: 14, falloff: 22 },
-      ...VILLAGES.map((v) => ({ x: v.x, z: v.z, radius: v.radius, falloff: 24 })),
+      { x: CITY.x, z: CITY.z, radius: CITY.wallRadius + 8, falloff: 34 }, // 整座城（含城牆）完全整平
       ...SHOP_LOCATIONS.map((s) => ({ x: s.x, z: s.z, radius: 7, falloff: 14 })),
       ...CHAPEL_LOCATIONS.filter((c) => !c.village).map((c) => ({ x: c.x, z: c.z, radius: 12, falloff: 16 })), // 野外教堂
       ...LAIRS.map((l) => ({ x: l.x, z: l.z, radius: 11, falloff: 16 })), // 區域魔王的戰場
@@ -146,17 +447,9 @@ export const config = {
       rock: '#8c8a83',
     },
     cameraClearance: 1.5, // 鏡頭至少比地面高多少（避免鑽進山坡）
-    // 山脊：沿著道路隆起的山，道路走在稜線上。高度從道路一端（村莊）慢慢長高到中間的 peak，再慢慢降到另一端
-    ridges: [
-      {
-        road: '河谷村 → 松林村', // 對應 waterways.roads 的 name
-        peak: 46, // 中間最高點比周圍高多少（公尺）
-        profilePower: 1.4, // 沿稜線的高度曲線 sin(πs)^power：越大越尖
-        halfWidth: 64, // 山從稜線往兩側延伸多寬
-        crestHalfWidth: 6, // 稜線上平坦的寬度（道路走在這裡）
-        flatten: 0.85, // 山上原本丘陵起伏保留多少（1 = 完全壓平）
-      },
-    ],
+    // 山脊：沿著指定道路隆起的山（[{ road, peak, profilePower, halfWidth, crestHalfWidth, flatten }]）。
+    // 原本河谷村與松林村之間的山脊，在蓋城時被剷平了
+    ridges: [],
   },
 
   // 河流與道路（game/waterways.js）。控制點用 Catmull-Rom 曲線平滑；
@@ -184,23 +477,32 @@ export const config = {
       },
     ],
     roads: [
-      // 道路從村莊的城門／圍欄門出發（四個門在東南西北，見 walls）
+      // 城裡的街道（原本連接三個村莊的路）＋城門出去的大道。房子沿著街道蓋（見 VILLAGES）
       {
-        name: '晨風村 → 河谷村', // 晨風村西門 → 過長河 → 河谷村南門
+        name: '晨風區 → 河谷區', // 過長河
         points: [[-46, -24], [-76, -36], [-106, -62], [-136, -94], [-162, -118], [-176, -140], [-180, -164], [-192, -184], [-208, -196]],
       },
       {
-        name: '晨風村 → 松林村', // 晨風村北門 → 過長河 → 松林村西門
+        name: '晨風區 → 松林區', // 過長河
         points: [[-2, -68], [10, -94], [30, -116], [44, -140], [50, -160], [66, -182], [100, -204], [128, -224], [146, -244], [156, -250]],
       },
       {
-        name: '河谷村 → 松林村', // 河谷村北門 → 山脊稜線 → 松林村北門
+        name: '北環路', // 河谷區 → 松林區（原本的山脊已剷平）
         points: [[-210, -264], [-198, -290], [-172, -312], [-140, -330], [-100, -352], [-50, -340], [0, -318], [46, -324], [86, -306], [124, -298], [160, -294], [188, -286]],
       },
       {
-        name: '松林村東小徑', // 松林村東門 → 過東溪
-        points: [[224, -250], [248, -262], [270, -286], [302, -300], [334, -296], [362, -312]],
+        name: '中央大道', // 長河北岸的東西向大道（市政府面向這裡）
+        points: [[-196, -206], [-150, -208], [-110, -218], [-60, -226], [-10, -228], [40, -226], [90, -222], [128, -224]],
       },
+      { name: '市政府街', points: [[-10, -228], [-10, -250], [-10, -275], [0, -318]] }, // 中央大道 → 北環路
+      { name: '河畔街', points: [[-106, -62], [-80, -76], [-60, -84], [-35, -90], [-10, -96], [10, -94]] }, // 長河南岸
+      { name: '中央橋街', points: [[-35, -90], [-38, -120], [-41, -145], [-45, -185], [-50, -226]] }, // 河畔街 → 過長河 → 中央大道
+      { name: '北城街', points: [[-150, -400], [-80, -415], [-10, -420], [60, -412], [130, -395]] }, // 北環路北邊
+      // 城門大道：從城門往城外延伸（城門方向見 CITY.gates）
+      { name: '南門大道', points: [[-18, 150], [-14, 90], [-10, 26], [-4, 10]] }, // 南門就在出生點旁邊
+      { name: '東門大道', points: [[290, -50], [250, -72], [205, -98], [160, -102], [110, -100], [60, -98], [10, -94]] },
+      { name: '西門大道', points: [[-330, -312], [-290, -298], [-250, -286], [-226, -274], [-210, -264]] },
+      { name: '北門大道', points: [[-14, -540], [-12, -500], [-10, -470], [-6, -420], [-2, -370], [0, -318]] },
     ],
     river: {
       sampleStep: 4, // 曲線取樣間距（公尺）
@@ -433,25 +735,40 @@ export const config = {
     },
   },
 
-  // 小地圖：標出所有村莊與玩家位置。範圍自動涵蓋所有村莊（外加 margin），玩家走出範圍時貼在邊緣
+  // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）
+  city: {
+    ...CITY,
+    hall: CITY_HALL,
+    hallSignHeight: 3.6, // 市政府招牌高度（正門上方）
+    hallSignOffset: 4.6, // 招牌在建築中心前方多遠（正面在 +4）
+    compassColor: '#ffd9a0', // 「市政府」指引箭頭
+    groundColor: '#a39274', // 城裡踩實的泥土地
+    groundBlend: 0.8, // 混入多少（1 = 完全蓋掉草地）
+    groundFade: 14, // 城牆內側幾公尺漸漸接回草地
+    groundJitter: 0.06, // 每個頂點的隨機明暗
+    enterBanner: ['城裡沒有魔物', '出城門才會遇到魔物'], // 第一次走進城（或從城外回來）時的橫幅副標
+  },
+
+  // 小地圖：整座城（城牆內）與周圍一圈；玩家走出範圍時貼在邊緣
   minimap: {
     size: 168, // 桌機邊長（CSS px）
     mobileSize: 112, // 手機（寬度 ≤ 640px）
-    margin: 70, // 村莊外再多涵蓋幾公尺
+    margin: 40, // 城牆外再多涵蓋幾公尺
     updateInterval: 0.1, // 秒；玩家標記的重繪間隔
     background: 'rgba(30, 40, 28, 0.62)',
     border: 'rgba(232, 214, 170, 0.75)',
-    villageColor: '#e8b65c',
-    currentVillageColor: '#ffe39a', // 目前所在的村莊
+    villageColor: 'rgba(232, 182, 92, 0.75)', // 房子
+    currentVillageColor: '#ffe39a', // 目前所在的區的房子
+    cityColor: 'rgba(150, 140, 110, 0.35)', // 城牆內
+    gateColor: '#f6ecd2',
+    hallColor: '#ffd9a0', // 市政府
     labelColor: '#f6ecd2',
     playerColor: '#7fd3ff',
     riverColor: '#4f9fd8',
     ridgeColor: 'rgba(120, 92, 60, 0.35)',
     stoneWallColor: 'rgba(225, 222, 214, 0.9)',
-    fenceColor: 'rgba(170, 120, 70, 0.9)',
     chapelColor: '#c8ffd8',
     roadColor: 'rgba(214, 182, 128, 0.85)',
-    villageMinRadius: 3.5, // 村莊圓點最小半徑（px）
     lairColor: '#e0443a', // 區域魔王巢穴（菱形）
     lairEngagedColor: '#ff7a5c', // 開戰中（閃爍）
     lairDefeatedColor: 'rgba(150, 150, 150, 0.6)', // 已擊敗、等待重生
@@ -473,11 +790,12 @@ export const config = {
     compassColor: '#b8f5c8', // 「最近的教堂」指引箭頭
   },
 
-  // 村莊的防護：主要的大村莊是石造城牆，其他是木圍欄（VILLAGES[].walls）。
-  // 一圈分成許多段，每段可以被玩家砍斷（出現缺口，怪物可以從缺口進來）；東南西北各有一道門，
-  // 玩家與同伴可以通過（門會自動打開），怪物不能。牆內不會被攻擊（箭、重踏、近戰都擋住）。
+  // 城牆：整座城外圍一圈石造城牆（rings；kind 是 'stone' 城牆或 'fence' 木圍欄）。
+  // 一圈分成許多段，每段可以被玩家砍斷（出現缺口，魔物可以從缺口進來）；城門（gates，度）玩家與同伴可以通過（門會自動打開），魔物不能。
+  // 牆內不會被魔物攻擊（箭、重踏、近戰都擋住）。河流穿過城牆的地方不蓋牆（河水本來就過不去）。
   walls: {
-    offset: 4, // 牆的半徑 = 村莊半徑 + offset
+    rings: [{ name: CITY.name, x: CITY.x, z: CITY.z, radius: CITY.wallRadius, kind: 'stone', gates: CITY.gates }],
+    waterClearance: 1.5, // 牆段兩端離水面多近就不蓋（河流穿過城牆的水門）
     doorOpenDistance: 7, // 玩家或同伴離門多近時門會打開
     doorSpeed: 2.2, // 開關門的速度（每秒，0..1）
     repairTime: 150, // 缺口幾秒後由村民修好（0 = 不修，重新載入才恢復）
@@ -562,7 +880,6 @@ export const config = {
     markerSize: 0.8,
     markerColor: '#ffd34d',
     compassHideDistance: 14, // 離商店這麼近時隱藏指引箭頭
-    villageCompassColor: '#9fd8ff', // 「最近的村莊」箭頭顏色
   },
 
   // 同伴：每種職業雇用一位，之後可以升級（最高 maxLevel）

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { config } from '../config.js';
 import { heightAt } from '../game/terrain.js';
+import { inWater } from '../game/waterways.js';
 import { addCameraFade } from '../utils/cameraFade.js';
 
 const TAU = Math.PI * 2;
@@ -19,8 +20,9 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
 /**
- * 村莊的圍欄／城牆（VILLAGES[].walls：'stone' 城牆、'fence' 木圍欄）。
- * 一圈是一個圓，切成許多段（segment），東南西北各一道門（gate）。
+ * 城牆／圍欄（config.walls.rings：kind 'stone' 城牆、'fence' 木圍欄）。
+ * 一圈是一個圓，切成許多段（segment），gates（度）各一道門。
+ * 河流穿過的地方是「水門」：不畫牆、不能砍，但照樣擋住（河水本來就過不去）。
  *
  * 規則（who）：
  * - 'ally'（玩家、同伴）：門可以通過；完好的牆段擋住
@@ -36,15 +38,13 @@ export class WallSystem {
     this.slices = slices;
     this.dust = dust;
     const W = config.walls;
-    this.rings = config.villageModels.villages
-      .filter((v) => v.walls)
-      .map((v) => this._buildRing(v, v.walls, W[v.walls]));
+    this.rings = W.rings.map((r) => this._buildRing(r, r.kind, W[r.kind]));
 
     this.geometries = { fence: createFenceGeometry(W.fence), stone: createStoneGeometry(W.stone) };
     this.materials = {};
     this.segmentMeshes = {};
     for (const kind of ['fence', 'stone']) {
-      const segs = this.rings.filter((r) => r.kind === kind).flatMap((r) => r.segments.filter((s) => !s.gate));
+      const segs = this.rings.filter((r) => r.kind === kind).flatMap((r) => r.segments.filter((s) => !s.gate && !s.water));
       if (segs.length === 0) continue;
       const mat = addCameraFade(new THREE.MeshLambertMaterial({ vertexColors: true }), `walls-${kind}`);
       const mesh = new THREE.InstancedMesh(this.geometries[kind], mat, segs.length);
@@ -67,21 +67,22 @@ export class WallSystem {
 
   // ---------- 建構 ----------
 
-  _buildRing(v, kind, cfg) {
-    const R = v.radius + config.walls.offset;
-    const ring = { village: v.name, cx: v.x, cz: v.z, R, kind, cfg, segments: [], gates: [], half: cfg.thickness / 2 };
+  _buildRing(def, kind, cfg) {
+    const R = def.radius;
+    const ring = { village: def.name, cx: def.x, cz: def.z, R, kind, cfg, segments: [], gates: [], half: cfg.thickness / 2 };
     const gateSpan = cfg.gateWidth / R; // 門佔的角度
-    // 門在東、南、西、北（世界 +x、+z、-x、-z；畫面上方是 -z）
-    const gateAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-    for (const g of gateAngles) {
+    // 門的方向（度；0 = 東 +x、90 = 南 +z；畫面上方是 -z），由小到大
+    const gateAngles = def.gates.map((d) => wrap((d * Math.PI) / 180)).sort((a, b) => a - b);
+    gateAngles.forEach((g, k) => {
       const gate = this._segment(ring, g - gateSpan / 2, gateSpan, true);
       ring.gates.push(gate);
       // 這道門到下一道門之間的牆
+      const next = gateAngles[(k + 1) % gateAngles.length] + (k + 1 === gateAngles.length ? TAU : 0);
       const start = g + gateSpan / 2;
-      const arc = Math.PI / 2 - gateSpan;
+      const arc = next - g - gateSpan;
       const n = Math.max(1, Math.round((arc * R) / cfg.segmentLength));
       for (let i = 0; i < n; i++) this._segment(ring, start + (arc * i) / n, arc / n, false);
-    }
+    });
     return ring;
   }
 
@@ -99,6 +100,9 @@ export class WallSystem {
     _x.set(x1 - x0, 0, z1 - z0).normalize();
     _z.set(cx - mx, 0, cz - mz).normalize();
     const y = Math.min(heightAt(x0, z0), heightAt(x1, z1), heightAt(mx, mz)) - 0.25; // 稍微埋進地面，坡地上不會懸空
+    // 水門：河流穿過的牆段不蓋牆（照樣擋住，也不能砍）
+    const wc = config.walls.waterClearance;
+    const water = !gate && (inWater(x0, z0, wc) || inWater(x1, z1, wc) || inWater(mx, mz, wc));
     const matrix = new THREE.Matrix4().makeBasis(_x, UP, _z).setPosition(mx, y, mz);
     if (!gate) matrix.scale(_s.set(len / ring.cfg.segmentLength, 1, 1));
     const seg = {
@@ -107,6 +111,7 @@ export class WallSystem {
       span,
       am,
       gate,
+      water,
       broken: false,
       repairTimer: 0,
       x: mx,
@@ -287,7 +292,7 @@ export class WallSystem {
     for (const ring of this.rings) {
       if (Math.abs(Math.hypot(x - ring.cx, z - ring.cz) - ring.R) > range) continue;
       for (const seg of ring.segments) {
-        if (seg.gate || seg.broken) continue;
+        if (seg.gate || seg.broken || seg.water) continue;
         if (Math.hypot(seg.x - x, seg.z - z) < range) out.push(seg);
       }
     }
@@ -304,7 +309,7 @@ export class WallSystem {
 
   /** 砍斷一段：從畫面移除、播放倒下動畫，過一段時間修好 */
   cut(seg, plane, playerPos) {
-    if (seg.broken || seg.gate) return false;
+    if (seg.broken || seg.gate || seg.water) return false;
     seg.broken = true;
     seg.repairTimer = config.walls.repairTime;
     seg.mesh.setMatrixAt(seg.instance, ZERO);

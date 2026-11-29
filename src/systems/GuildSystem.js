@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { config } from '../config.js';
 import { heightAt } from '../game/terrain.js';
+import { createSignSprite } from '../utils/signSprite.js';
 
 /**
  * 冒險者公會：起始村莊（VILLAGES 第一個）裡標記 guild: true 的建築。
@@ -36,26 +37,7 @@ export class GuildSystem {
   }
 
   _createSign() {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 128;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = 'rgba(40, 28, 16, 0.85)';
-    ctx.strokeStyle = '#d9b25f';
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.roundRect(8, 8, 496, 112, 24);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#f4dc9c';
-    ctx.font = 'bold 60px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚔ 冒險者公會', 256, 68);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false }));
-    sprite.scale.set(3.2, 0.8, 1);
+    const sprite = createSignSprite('⚔ 冒險者公會');
     sprite.name = 'guild-sign';
     return sprite;
   }

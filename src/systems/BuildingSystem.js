@@ -62,7 +62,8 @@ export class BuildingSystem {
     const palette = { ...v.colors, window: WINDOW_COLOR };
     const shops = config.shop.locations.map((s) => ({ ...s, type: 'shed', indestructible: true }));
     const chapels = config.chapel.locations.map((c) => ({ ...c, rot: 0, type: 'tower', indestructible: true })); // 方塊版：以塔樓代替
-    for (const place of [...v.layout, ...shops, ...chapels]) {
+    const hall = { ...config.city.hall, rot: 0, type: 'tower', indestructible: true }; // 市政府：方塊版以塔樓代替
+    for (const place of [...v.layout, ...shops, ...chapels, hall]) {
       const template = buildingTemplates[place.type];
       if (!template) throw new Error(`未知的建築類型：${place.type}`);
       const group = this._newGroup(false);

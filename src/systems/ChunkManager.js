@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { config } from '../config.js';
 import { terrainHeight, terrainNormalAt, normalAt, flatMask, forestAt } from '../game/terrain.js';
+import { smoothstep } from '../game/baseTerrain.js';
 import { riverAt, roadDistance, bridgeDeckAt } from '../game/waterways.js';
 import { hash2, mulberry32 } from '../utils/noise.js';
 import { addCameraFade } from '../utils/cameraFade.js';
@@ -12,6 +13,7 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
+const _g = new THREE.Color();
 const _n = { x: 0, y: 1, z: 0 };
 
 /**
@@ -36,6 +38,7 @@ export class ChunkManager {
     const rc = config.waterways.river;
     this.colors.riverBed = new THREE.Color(rc.bedColor);
     this.colors.riverBank = new THREE.Color(rc.bankColor);
+    this.colors.cityGround = new THREE.Color(config.city.groundColor);
 
     const maxLoaded = (2 * t.unloadRadius + 1) ** 2;
     const sc = config.scatter;
@@ -133,6 +136,13 @@ export class ChunkManager {
     const slope = 1 - ny;
     if (slope > 0.12) _c.lerp(c.dirt, Math.min((slope - 0.12) / 0.15, 1));
     if (slope > 0.3) _c.lerp(c.rock, Math.min((slope - 0.3) / 0.15, 1));
+    // 城裡：踩實的泥土地（城牆外漸漸接回草地），每個頂點一點隨機明暗
+    const city = config.city;
+    const inCity = 1 - smoothstep(city.wallRadius - city.groundFade, city.wallRadius, Math.hypot(x - city.x, z - city.z));
+    if (inCity > 0) {
+      _g.copy(c.cityGround).offsetHSL(0, 0, (hash2(Math.round(x), Math.round(z)) / 4294967296 - 0.5) * city.groundJitter);
+      _c.lerp(_g, inCity * city.groundBlend);
+    }
     // 河床（水面下）與河岸：泥沙色
     const r = riverAt(x, z);
     if (r) {

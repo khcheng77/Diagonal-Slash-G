@@ -56,6 +56,7 @@ export class PauseMenu {
           <p><b>桌機</b>：WASD／方向鍵移動；按住滑鼠左鍵快速拖過敵人斬擊；Esc 或 P 暫停。</p>
           <p><b>手機</b>：左半螢幕拖曳移動；右半螢幕快速滑過敵人斬擊，兩手可同時操作。</p>
           <p>滑太慢不算斬擊；弓手的箭可以在空中斬落；Lv5 起可以斬斷建築。</p>
+          <p>晨星城的城牆內沒有魔物，出城門才會遇到；右上角的箭頭在城裡指向市政府、在城外指向最近的城門。</p>
         </details>
 
         <button type="button" class="pause-danger" data-action="restart">重新開始（清除進度）</button>

@@ -84,6 +84,11 @@ export class ModelBuildingSystem {
         this.clusters.find((c) => c.name && Math.hypot(s.x - c.x, s.z - c.z) < c.radius) ?? this._newCluster(null, s.x, s.z, 6);
       places.push({ ...s, type: 'shop', indestructible: true, cluster });
     }
+    // 市政府（不可破壞）：併入所在的區
+    const hall = config.city.hall;
+    const hallCluster =
+      this.clusters.find((k) => k.name && Math.hypot(hall.x - k.x, hall.z - k.z) < k.radius) ?? this._newCluster(null, hall.x, hall.z, 10);
+    places.push({ ...hall, type: 'cityHall', indestructible: true, cluster: hallCluster });
     // 教堂（不可破壞）：村莊裡的併入該村，野外的自成一個聚落
     for (const c of config.chapel.locations) {
       const cluster =

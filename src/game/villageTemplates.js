@@ -116,9 +116,36 @@ export const villageTemplates = {
   // 商店小屋（不可破壞）：石造一樓、煙囪
   shop: () => house({ w: 4, l: 4, stories: 1, ground: 'UnevenBrick', chimney: true }),
   tower: () => tower({ stories: 3 }),
+  // 城裡的街屋：三層樓
+  tenement: () => house({ w: 4, l: 6, stories: 3, ground: 'UnevenBrick', upper: 'Plaster', chimney: true }),
+  cityHouse: () => house({ w: 6, l: 6, stories: 3, ground: 'UnevenBrick', upper: 'Plaster' }),
+  // 兩層宅邸：6×8 全石造
+  mansion: () => house({ w: 6, l: 8, stories: 2, ground: 'UnevenBrick', upper: 'UnevenBrick', chimney: true }),
+  // 市政府（不可破壞）：三層石造正廳 6×8，兩側各一座四層塔樓；區域座標 x ∈ [-7, 7]、z ∈ [-4, 4]，門朝 +z
+  cityHall: () => [
+    ...house({ w: 6, l: 8, stories: 3, ground: 'UnevenBrick', upper: 'UnevenBrick' }),
+    ...tower({ stories: 4 }).map((p) => ({ ...p, x: p.x - 5, z: p.z - 2 })),
+    ...tower({ stories: 4 }).map((p) => ({ ...p, x: p.x + 5, z: p.z - 2 })),
+  ],
   // 教堂（不可破壞）：石造正殿 4×6，後面接兩層鐘樓；區域座標 x ∈ [-2, 2]、z ∈ [-7.2, 3]，門朝 +z
   chapel: () => [
     ...house({ w: 4, l: 6, stories: 1, ground: 'UnevenBrick' }),
     ...tower({ stories: 2 }).map((p) => ({ ...p, z: p.z - 5.2 })),
   ],
+};
+
+/** 各建築的牆面佔地（公尺，rot = 0 時：[x 方向寬, z 方向長]，以建築中心為原點）。小地圖與城市規劃腳本用 */
+export const footprints = {
+  cottage: [4, 6],
+  longhouse: [6, 8],
+  shed: [4, 4],
+  townhouse: [6, 6],
+  smallCottage: [4, 4],
+  brickHouse: [4, 6],
+  shop: [4, 4],
+  tower: [4, 4],
+  tenement: [4, 6],
+  cityHouse: [6, 6],
+  mansion: [6, 8],
+  cityHall: [14, 8],
 };

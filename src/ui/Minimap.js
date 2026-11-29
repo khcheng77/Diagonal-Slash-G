@@ -1,32 +1,24 @@
 import { config } from '../config.js';
 import { rivers, roads } from '../game/waterways.js';
 import { ridges } from '../game/baseTerrain.js';
+import { footprints } from '../game/villageTemplates.js';
 
 /**
- * 小地圖：山脊（褐色帶）、河流（藍）、道路（土黃）、村莊（圓點＋名稱）、區域魔王巢穴（紅色菱形；開戰中閃爍、擊敗後變灰）與玩家（朝向箭頭）。
+ * 小地圖：城牆（圓圈＋城門）、河流（藍）、道路（土黃）、房子（小方塊；目前所在的區比較亮，區名寫在下方）、
+ * 市政府、教堂、區域魔王巢穴（紅色菱形；開戰中閃爍、擊敗後變灰）與玩家（朝向箭頭）。
  * 鏡頭方位固定（畫面上方 = 世界 -z），所以地圖不用旋轉：世界 x → 右、世界 z → 下。
- * 村莊是靜態的，先畫在離屏 canvas；每 updateInterval 秒只重畫巢穴與玩家標記。
+ * 城市是靜態的，先畫在離屏 canvas（進出各區時重畫）；每 updateInterval 秒只重畫巢穴與玩家標記。
  * 不攔截指標事件（手機上蓋在斬擊區也不影響操作）。
  */
 export class Minimap {
   constructor() {
     const m = config.minimap;
     this.villages = config.villageModels.villages;
-    // 涵蓋所有村莊的正方形世界範圍
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (const v of this.villages) {
-      minX = Math.min(minX, v.x - v.radius);
-      maxX = Math.max(maxX, v.x + v.radius);
-      minZ = Math.min(minZ, v.z - v.radius);
-      maxZ = Math.max(maxZ, v.z + v.radius);
-    }
-    const span = Math.max(maxX - minX, maxZ - minZ) + m.margin * 2;
-    this.cx = (minX + maxX) / 2;
-    this.cz = (minZ + maxZ) / 2;
-    this.span = span;
+    // 涵蓋整座城（城牆外再加 margin）的正方形世界範圍
+    const c = config.city;
+    this.cx = c.x;
+    this.cz = c.z;
+    this.span = (c.wallRadius + m.margin) * 2;
 
     this.el = document.createElement('canvas');
     this.el.className = 'minimap';
@@ -79,9 +71,16 @@ export class Minimap {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 河流與道路（裁在圓角框內）
+    // 城牆內的底色、河流與道路（裁在圓角框內）
     ctx.save();
     ctx.clip();
+    const city = config.city;
+    const [wx, wy] = this._toMap(city.x, city.z);
+    const wr = (city.wallRadius / this.span) * s;
+    ctx.fillStyle = m.cityColor;
+    ctx.beginPath();
+    ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+    ctx.fill();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const line = (pts, width, color) => {
@@ -122,35 +121,49 @@ export class Minimap {
       ctx.fillRect(u - k * 0.7, v - k * 0.45, k * 1.4, k * 0.5);
     }
     ctx.globalAlpha = 1;
-    // 村莊的城牆／圍欄（圓圈）
-    for (const v of this.villages) {
-      if (!v.walls) continue;
-      const [x, y] = this._toMap(v.x, v.z);
-      ctx.strokeStyle = v.walls === 'stone' ? m.stoneWallColor : m.fenceColor;
-      ctx.lineWidth = Math.max(1.5, s / (v.walls === 'stone' ? 60 : 80));
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(m.villageMinRadius + 2, ((v.radius + config.walls.offset) / this.span) * s), 0, Math.PI * 2);
-      ctx.stroke();
+    // 城牆（圓圈）與城門（缺口上的小方塊）
+    ctx.beginPath();
+    ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+    ctx.strokeStyle = m.stoneWallColor;
+    ctx.lineWidth = Math.max(1.5, s / 70);
+    ctx.stroke();
+    ctx.fillStyle = m.gateColor;
+    const gs = Math.max(2.5, s / 45);
+    for (const deg of city.gates) {
+      const a = (deg * Math.PI) / 180;
+      ctx.fillRect(wx + Math.cos(a) * wr - gs / 2, wy + Math.sin(a) * wr - gs / 2, gs, gs);
     }
+    // 房子：小方塊（至少 1.2px）；目前所在的區比較亮
+    const k = s / this.span;
     for (const v of this.villages) {
-      const [x, y] = this._toMap(v.x, v.z);
-      const r = Math.max(m.villageMinRadius, ((v.radius * 0.65) / this.span) * s); // 比牆小一圈，牆的圓圈才看得到
-      const current = v.name === currentVillage;
-      ctx.fillStyle = current ? m.currentVillageColor : m.villageColor;
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = v.name === currentVillage ? m.currentVillageColor : m.villageColor;
+      for (const p of v.layout) {
+        const [fw, fl] = footprints[p.type] ?? [4, 4];
+        const turned = p.rot === 90 || p.rot === 270;
+        const w = Math.max(1.2, (turned ? fl : fw) * k);
+        const h = Math.max(1.2, (turned ? fw : fl) * k);
+        const [x, y] = this._toMap(p.x, p.z);
+        ctx.fillRect(x - w / 2, y - h / 2, w, h);
+      }
+    }
+    // 市政府
+    const [hx, hy] = this._toMap(city.hall.x, city.hall.z);
+    const hs = Math.max(4, s / 26);
+    ctx.fillStyle = m.hallColor;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.rect(hx - hs / 2, hy - hs / 2, hs, hs);
+    ctx.fill();
+    ctx.stroke();
+    // 目前所在的區名：寫在地圖上緣
+    if (currentVillage) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
       ctx.fillStyle = m.labelColor;
-      // 名稱放在圓點下方；太靠近底部就放上方
-      const below = y + r + 2 + font < s - 3;
-      const ty = below ? y + r + 2 : y - r - 2 - font;
-      const tx = Math.min(Math.max(x, font * 1.6), s - font * 1.6);
-      ctx.strokeText(v.name, tx, ty);
-      ctx.fillText(v.name, tx, ty);
+      ctx.textBaseline = 'top';
+      ctx.strokeText(currentVillage, s / 2, 4);
+      ctx.fillText(currentVillage, s / 2, 4);
     }
   }
 
