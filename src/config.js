@@ -841,6 +841,35 @@ export const config = {
     panicRadius: 22, // 在城裡開槍：這個距離內的市民嚇跑（開槍本身不算犯罪，打到人才算）
   },
 
+  // 魔物寶寶（6d）：在非法商店買，帶出門的那一隻會跟著你、自動打魔物（不打市民和警察，也不會受傷）。
+  // 跟著戰鬥會累積成長值，長大後體型變大、攻擊變強。攻擊力 = 玩家斬擊傷害 × damageRatio × 成長階段的 power
+  pets: {
+    species: {
+      goblin: { name: '哥布林寶寶', model: 'goblin', icon: '👺', price: 300, desc: '均衡的近戰', speed: 5.5, damageRatio: 0.5, cooldown: 0.9, range: 1.3 },
+      runner: { name: '忍者寶寶', model: 'runner', icon: '🥷', price: 450, desc: '跑得快、出手快', speed: 7.5, damageRatio: 0.32, cooldown: 0.45, range: 1.2 },
+      brute: { name: '雪怪寶寶', model: 'brute', icon: '🦍', price: 700, desc: '重踏：周圍範圍傷害', speed: 4.6, damageRatio: 0.55, cooldown: 1.6, range: 1.6, stompRadius: 3 },
+      boss: { name: '惡魔寶寶', model: 'boss', icon: '😈', price: 1500, desc: '噴火：前方扇形範圍傷害', speed: 5, damageRatio: 0.5, cooldown: 1.4, range: 5, coneAngle: 70 },
+    },
+    // 成長階段：累積成長值達到 xp 就長大
+    stages: [
+      { name: '寶寶', xp: 0, scale: 0.45, power: 1 },
+      { name: '幼體', xp: 120, scale: 0.7, power: 1.8 },
+      { name: '成體', xp: 400, scale: 1, power: 3 },
+    ],
+    xpPerKill: 10, // 寶寶自己打倒一隻魔物
+    xpPerAssist: 3, // 你（或同伴）在寶寶附近打倒魔物
+    assistRange: 20,
+    bossXpFactor: 5, // 打倒 Boss／區域魔王的成長值倍率
+    followDistance: 2.2, // 沒事時待在你身邊多遠
+    aggroRange: 13, // 以你為中心，這個距離內的魔物才會去打
+    leashDistance: 18, // 離你太遠就放棄目標回來
+    teleportDistance: 30, // 被河或城牆隔開、或落後太遠：傳回你身邊
+    radius: 0.4,
+    heartColor: '#ff6f9a', // 頭上的愛心（分辨自己的寶寶和敵人）
+    heartSize: 0.45, // 世界大小（公尺）
+    heartOffset: 0.35, // 在模型頭頂上方多高（模型座標，會跟著體型縮放）
+  },
+
   // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）
   city: {
     ...CITY,

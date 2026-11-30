@@ -44,6 +44,11 @@ export function loadProgress() {
     }
   }
   const downed = Array.isArray(d.downed) ? d.downed.filter((k) => companions[k]) : [];
+  // 選填：魔物寶寶的成長值與帶出門的那一隻（6d）
+  const pets = {};
+  if (d.pets && typeof d.pets === 'object') {
+    for (const [k, xp] of Object.entries(d.pets)) if (config.pets.species[k] && isNum(xp)) pets[k] = Math.max(0, xp);
+  }
   // 選填：持有的槍與子彈數、目前的武器（6c）
   const weapons = {};
   if (d.weapons && typeof d.weapons === 'object') {
@@ -55,6 +60,8 @@ export function loadProgress() {
     companions,
     downed,
     weapons,
+    pets,
+    pet: typeof d.pet === 'string' && pets[d.pet] !== undefined ? d.pet : null,
     weapon: typeof d.weapon === 'string' ? d.weapon : 'sword',
     level: Math.min(Math.max(Math.floor(d.level), 1), config.progression.maxLevel),
     xp: Math.max(0, d.xp),

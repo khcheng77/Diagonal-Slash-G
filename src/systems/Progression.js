@@ -61,6 +61,11 @@ export class Progression {
     return this.slashStats(level).damage * factor;
   }
 
+  /** 魔物寶寶的攻擊力：斬擊傷害 × 種類倍率 × 成長階段的 power */
+  petDamage(ratio, power, level = this.level) {
+    return this.slashStats(level).damage * ratio * power;
+  }
+
   /** 警察的血量：同等級怪物血量 × hpFactor */
   policeHp(level = this.level) {
     return this.difficulty(level).monsterHp * config.townsfolk.police.hpFactor;

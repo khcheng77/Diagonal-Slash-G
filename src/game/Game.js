@@ -44,6 +44,7 @@ import { WeaponSystem } from '../systems/WeaponSystem.js';
 import { GunInput } from '../input/GunInput.js';
 import { WeaponBar } from '../ui/WeaponBar.js';
 import { IllegalShop } from './IllegalShop.js';
+import { PetSystem } from '../systems/PetSystem.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -180,6 +181,7 @@ export class Game {
     this.city = new CitySystem(this.scene); // 城牆內的範圍、城門、市政府
     this._createTownsfolk(assets.characters ?? null); // 市民、警察與通緝
     this._createWeapons(); // 槍械（在非法商店買）
+    this._createPets(assets.monsters ?? null); // 魔物寶寶（在非法商店買）
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -193,6 +195,7 @@ export class Game {
       menu: this.shopMenu,
       economy: this.economy,
       weapons: this.weapons,
+      pets: this.pets,
       companions: this.companions,
       describeCompanion: (kind, level) => this.describeCompanion(kind, level),
       describeWeapon: (key) => this.describeWeapon(key),
@@ -274,6 +277,7 @@ export class Game {
     this.economy.debt = p.debt ?? 0;
     this.companions.restore(p.companions, p.downed);
     this.weapons.restore(p.weapons, p.weapon);
+    this.pets.restore(p.pets, p.pet);
     return true;
   }
 
@@ -293,6 +297,7 @@ export class Game {
       companions: this.companions.levels,
       downed: this.companions.downedKinds,
       ...this.weapons.serialize(), // weapons、weapon（選填）
+      ...this.pets.serialize(), // pets、pet（選填）
       x: pos.x,
       z: pos.z,
     });
@@ -454,6 +459,7 @@ export class Game {
     this.director.fixedUpdate(dt);
     this._updateTownsfolk(dt);
     this.weapons.fixedUpdate(dt);
+    this.pets.fixedUpdate(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
     this.shops.fixedUpdate(dt, this.player);
@@ -531,6 +537,31 @@ export class Game {
       onCycle: (dir) => !this.paused && this.weapons.cycle(dir),
       onSelect: (key) => !this.paused && this.weapons.select(key),
     });
+  }
+
+  _createPets(models) {
+    this.pets = new PetSystem({
+      scene: this.scene,
+      player: this.player,
+      spawner: this.spawner,
+      combat: this.combat,
+      progression: this.progression,
+      dust: this.dust,
+      sfx: this.sfx,
+      models,
+    });
+    this.pets.resolve = (pos, prev, r) => {
+      this.buildings.resolveCircle(pos, r);
+      this.chunks.resolveCircle(pos, r);
+      resolveWater(pos, prev, r);
+      this.walls.resolve(pos, prev, r, 'ally');
+    };
+    this.pets.wallBlocks = (ax, az, bx, bz, who) => this.walls.blocks(ax, az, bx, bz, who);
+    this.pets.onGrow = (species, stage) => {
+      this.banner.show(`${config.pets.species[species].name}長大了！`, [`成長為「${stage.name}」：體型變大、攻擊力 ×${stage.power}`]);
+      this.sfx.play('levelup');
+      this.saveNow();
+    };
   }
 
   /** 砍到市民或警察：通緝、附近的市民逃跑 */
@@ -650,6 +681,7 @@ export class Game {
   }
 
   onKill(monster) {
+    this.pets.onKill(monster); // 寶寶附近的擊殺：助攻成長值
     if (monster.isBoss) this.director.onBossKilled(monster);
     const gold = this.economy.goldFor(monster, this.progression.level);
     if (gold > 0) {
@@ -789,6 +821,7 @@ export class Game {
     this.companions.regroup();
     this.townsfolk.clear(); // 醒來的地方重新生成市民（警察也撤走）
     this.weapons.clear();
+    this.pets.setActive(this.pets.active); // 寶寶也一起回來
     this.chunks.update(player.position.x, player.position.z, true);
     player.render(1);
     this.cameraFollow.snap(player.object.position);
@@ -822,6 +855,7 @@ export class Game {
     this.companions.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.townsfolk.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.weapons.render(alpha, frameDt);
+    this.pets.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.shops.render(frameDt);
     this.chapels.render(frameDt);
     this.waterways.update(frameDt);
