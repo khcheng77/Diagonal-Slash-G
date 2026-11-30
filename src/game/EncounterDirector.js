@@ -49,6 +49,11 @@ export class EncounterDirector {
   handleEvents(events) {
     const g = this.game;
     for (const { monster, event, target } of events) {
+      // 訓練場的機器人：打到你只會「咚」一聲，不會受傷
+      if (monster.robot) {
+        if (event.type === 'melee') g.sfx.play('dull');
+        continue;
+      }
       switch (event.type) {
         case 'melee':
           this.hurt(target ?? g.player, event.damage, monster.position.x, monster.position.z);

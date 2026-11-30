@@ -1046,3 +1046,44 @@ body {
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 184px); /* 武器按鈕上方 */
   }
 }
+
+/* ---------- 訓練場（7b） ---------- */
+.training-panel {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 11;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 14px;
+  background: rgba(20, 30, 45, 0.75);
+  border: 2px solid #7f9de8;
+  color: #e6efff;
+  font: 700 13px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  white-space: nowrap;
+}
+
+.training-panel.visible {
+  display: flex;
+}
+
+.training-panel button {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: #e4d9c6;
+  color: #2a2116;
+  font: 700 13px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (max-width: 640px) {
+  .training-panel {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 236px); /* 在搖桿與右下按鈕的上方 */
+    font-size: 12px;
+  }
+}

@@ -9,6 +9,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 const BLACK = new THREE.Color(0, 0, 0);
 const _tint = new THREE.Color();
 const _emissive = new THREE.Color();
+const _robotTint = new THREE.Color();
 
 export { getMonsterGeometry };
 
@@ -88,7 +89,7 @@ export class Monster {
    * @param {object} [opts.def] 數值定義（區域魔王用；預設依種類取 config）
    * @param {object} [opts.lair] 區域魔王的巢穴
    */
-  spawn(x, z, { type, material, hp, elite = false, def = null, lair = null }) {
+  spawn(x, z, { type, material, hp, elite = false, def = null, lair = null, robot = false }) {
     const m = config.monster;
     const e = config.elite;
     this.type = type;
@@ -100,6 +101,7 @@ export class Monster {
     this.isBoss = type === 'boss' || !!lair;
     this.def = def ?? (type === 'boss' ? config.boss : config.enemies[type]);
     this.elite = elite && !this.isBoss;
+    this.robot = robot; // 訓練場的機器人：不會傷人、沒有經驗金幣
     const entry = this.models?.get(type);
     if (entry) {
       if (!this.anim || this.anim.type !== type) {
@@ -440,9 +442,11 @@ export class Monster {
     const windupGlow = this.windupTimer > 0 && Math.sin(this.age * 30) > -0.3;
     if (this.anim) {
       const mm = config.monsterModels;
-      _tint.copy(this.elite ? this.material.color : WHITE);
+      const t = config.training;
+      _tint.copy(this.robot ? _robotTint.set(t.tint) : this.elite ? this.material.color : WHITE);
       if (this.flashTimer > 0) this.anim.setLook(_tint, WHITE, mm.flashIntensity);
       else if (windupGlow) this.anim.setLook(_tint, _emissive.set(m.windupColor), mm.windupIntensity);
+      else if (this.robot) this.anim.setLook(_tint, _emissive.set(t.glow), t.glowIntensity);
       else this.anim.setLook(_tint, BLACK, 0);
       return;
     }

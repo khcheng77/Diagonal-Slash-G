@@ -51,6 +51,8 @@ import { BountyTracker } from '../ui/BountyTracker.js';
 import { VehicleSystem } from '../systems/VehicleSystem.js';
 import { KnockdownEffects } from '../systems/KnockdownEffects.js';
 import { CarButton } from '../ui/CarButton.js';
+import { TrainingSystem } from '../systems/TrainingSystem.js';
+import { TrainingPanel } from '../ui/TrainingPanel.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -189,6 +191,9 @@ export class Game {
     this._createWeapons(); // 槍械（在非法商店買）
     this._createPets(assets.monsters ?? null); // 魔物寶寶（在非法商店買）
     this._createVehicles(); // 車子、警車（7a）
+    // 訓練場（7b）
+    this.training = new TrainingSystem({ scene: this.scene, spawner: this.spawner, progression: this.progression });
+    this.trainingPanel = new TrainingPanel(() => this.stopTraining());
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -518,6 +523,7 @@ export class Game {
     this.director.fixedUpdate(dt);
     this._updateTownsfolk(dt);
     this.weapons.fixedUpdate(dt);
+    this._updateTraining(dt);
     this.pets.fixedUpdate(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
@@ -659,6 +665,26 @@ export class Game {
     };
     this.vehicles = v;
     this.carButton = new CarButton(() => this.toggleCar());
+  }
+
+  /** 訓練場：走進去開始、走出去結束 */
+  _updateTraining(dt) {
+    const e = this.training.update(dt, this.player);
+    if (e === 'start') {
+      this.banner.show('訓練開始！', ['哥布林機器人會一波一波出現：打你不會痛，也沒有經驗和金幣', '按「結束訓練」或走出訓練場就結束']);
+      this.sfx.play('whistle');
+    } else if (e === 'stop') this._trainingSummary();
+  }
+
+  stopTraining() {
+    if (!this.training.active) return;
+    this.training.stop(true);
+    this._trainingSummary();
+  }
+
+  _trainingSummary() {
+    this.banner.show('訓練結束', [`撐了 ${this.training.wave} 波、打倒 ${this.training.defeated} 隻機器人`]);
+    this.sfx.play('victory');
   }
 
   /** 不管狀態直接下車（倒下時） */
@@ -843,6 +869,8 @@ export class Game {
   }
 
   onKill(monster) {
+    // 訓練場的機器人：只計數，沒有經驗、金幣、懸賞、寶寶成長
+    if (monster.robot) return this.training.onRobotKilled();
     this.pets.onKill(monster); // 寶寶附近的擊殺：助攻成長值
     for (const b of this.bounties.onKill(monster)) {
       this.banner.show('懸賞達成！', [this.bounties.title(b), '回市政府領賞']);
@@ -989,6 +1017,7 @@ export class Game {
     this.townsfolk.clear(); // 醒來的地方重新生成市民（警察也撤走）
     this.vehicles.clear();
     this.knockdowns.clear();
+    if (this.training.active) this.training.stop();
     this.weapons.clear();
     this.pets.setActive(this.pets.active); // 寶寶也一起回來
     this.chunks.update(player.position.x, player.position.z, true);
@@ -1026,6 +1055,7 @@ export class Game {
     this.weapons.render(alpha, frameDt);
     this.vehicles.render(alpha, frameDt);
     this.knockdowns.update(this.hitStop.remaining > 0 ? 0 : frameDt);
+    this.trainingPanel.update(this.training);
     this.carButton.update(this.death ? null : this.vehicles.driving ? 'exit' : this.vehicles.nearestCar() ? 'enter' : null);
     this.pets.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.shops.render(frameDt);

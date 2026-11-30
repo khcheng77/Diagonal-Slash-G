@@ -156,6 +156,14 @@ export class Minimap {
     ctx.rect(hx - hs / 2, hy - hs / 2, hs, hs);
     ctx.fill();
     ctx.stroke();
+    // 訓練場：小圓圈
+    const tr = config.training;
+    const [ax, ay] = this._toMap(tr.x, tr.z);
+    ctx.strokeStyle = m.arenaColor;
+    ctx.lineWidth = Math.max(1.5, s / 90);
+    ctx.beginPath();
+    ctx.arc(ax, ay, Math.max(3, (tr.radius / this.span) * s), 0, Math.PI * 2);
+    ctx.stroke();
     // 非法商店：金色圓點
     const sr = Math.max(2.2, s / 60);
     ctx.fillStyle = m.shopColor;

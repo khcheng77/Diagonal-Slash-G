@@ -69,7 +69,7 @@ export class WallSystem {
 
   _buildRing(def, kind, cfg) {
     const R = def.radius;
-    const ring = { village: def.name, cx: def.x, cz: def.z, R, kind, cfg, segments: [], gates: [], half: cfg.thickness / 2 };
+    const ring = { village: def.name, cx: def.x, cz: def.z, R, kind, cfg, segments: [], gates: [], half: cfg.thickness / 2, uncuttable: !!def.uncuttable };
     const gateSpan = cfg.gateWidth / R; // 門佔的角度
     // 門的方向（度；0 = 東 +x、90 = 南 +z；畫面上方是 -z），由小到大
     const gateAngles = def.gates.map((d) => wrap((d * Math.PI) / 180)).sort((a, b) => a - b);
@@ -290,6 +290,7 @@ export class WallSystem {
   segmentsNear(x, z, range) {
     const out = [];
     for (const ring of this.rings) {
+      if (ring.uncuttable) continue; // 訓練場的圍欄砍不斷
       if (Math.abs(Math.hypot(x - ring.cx, z - ring.cz) - ring.R) > range) continue;
       for (const seg of ring.segments) {
         if (seg.gate || seg.broken || seg.water) continue;

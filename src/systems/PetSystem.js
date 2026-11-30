@@ -206,7 +206,7 @@ export class PetSystem {
     this._attacking = true;
     for (const m of victims) {
       _n.set(Math.random() - 0.5, 0.8, Math.random() - 0.5).normalize();
-      if (this.combat.damageMonster(m, damage, pet.position, _n)) {
+      if (this.combat.damageMonster(m, damage, pet.position, _n) && !m.robot) {
         this._gainXp(pet.species, config.pets.xpPerKill * (m.isBoss ? config.pets.bossXpFactor : 1));
       }
     }

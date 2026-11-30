@@ -375,6 +375,9 @@ const VILLAGES = [
 // 市政府（不可破壞）：面向中央大道的廣場
 const CITY_HALL = { x: -40, z: -245, rot: 0 };
 
+// 訓練場（7b）：晨風區東邊的空地，一圈木圍欄、西邊一道門（朝晨風區）
+const TRAINING = { x: 44, z: -12, radius: 13, gate: 180 };
+
 // 教堂（不可破壞，周邊會持續回血）：每個村莊一間，野外另外四間。
 // 村莊裡的位置與野外的四個位置由固定種子隨機挑選（避開村莊、巢穴、商店、河流、道路、橋與山脊，彼此至少 260 公尺，
 // 而且附近地形接近平地），挑好後寫在這裡，地圖每次都一樣。
@@ -963,6 +966,24 @@ export const config = {
     },
   },
 
+  // 訓練場（7b）：走進圍欄就開始，哥布林機器人一波打完再來一波，沒完沒了；
+  // 機器人打你不會痛、打倒也沒有經驗和金幣（不算擊殺、不算懸賞、寶寶不會成長）。按「結束訓練」或走出圍欄就結束
+  training: {
+    ...TRAINING,
+    firstWave: 4, // 第一波幾隻
+    perWave: 1, // 每一波多幾隻
+    maxWave: 10, // 一波最多幾隻
+    waveDelay: 1.5, // 一波打完後幾秒出下一波
+    spawnRing: [0.45, 0.85], // 生成在訓練場半徑的這個比例之間
+    minPlayerDistance: 4, // 不要生在玩家身上
+    hpFactor: 1, // 血量 = 同等級哥布林 × 此值
+    tint: '#a9b8cc', // 機器人：金屬灰藍
+    glow: '#2f6bff',
+    glowIntensity: 0.18,
+    signHeight: 3.6, // 門口招牌高度
+    signOffset: 1.5, // 招牌在門外多遠
+  },
+
   // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）
   city: {
     ...CITY,
@@ -1066,6 +1087,7 @@ export const config = {
     gateColor: '#f6ecd2',
     hallColor: '#ffd9a0', // 市政府
     shopColor: '#ffd34d', // 非法商店
+    arenaColor: 'rgba(170, 120, 70, 0.95)', // 訓練場的圍欄
     labelColor: '#f6ecd2',
     playerColor: '#7fd3ff',
     riverColor: '#4f9fd8',
@@ -1098,7 +1120,11 @@ export const config = {
   // 一圈分成許多段，每段可以被玩家砍斷（出現缺口，魔物可以從缺口進來）；城門（gates，度）玩家與同伴可以通過（門會自動打開），魔物不能。
   // 牆內不會被魔物攻擊（箭、重踏、近戰都擋住）。河流穿過城牆的地方不蓋牆（河水本來就過不去）。
   walls: {
-    rings: [{ name: CITY.name, x: CITY.x, z: CITY.z, radius: CITY.wallRadius, kind: 'stone', gates: CITY.gates }],
+    rings: [
+      { name: CITY.name, x: CITY.x, z: CITY.z, radius: CITY.wallRadius, kind: 'stone', gates: CITY.gates },
+      // 訓練場的圍欄：砍不斷（機器人跑不出來），也不收修繕費
+      { name: '訓練場', x: TRAINING.x, z: TRAINING.z, radius: TRAINING.radius, kind: 'fence', gates: [TRAINING.gate], uncuttable: true },
+    ],
     waterClearance: 1.5, // 牆段兩端離水面多近就不蓋（河流穿過城牆的水門）
     doorOpenDistance: 7, // 玩家或同伴離門多近時門會打開
     doorSpeed: 2.2, // 開關門的速度（每秒，0..1）

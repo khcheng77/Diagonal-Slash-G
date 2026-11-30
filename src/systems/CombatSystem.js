@@ -282,7 +282,7 @@ export class CombatSystem {
       else this.slices.slice(monster.mesh, plane, monster.velocity, monster.material.color);
     }
     this.spawner.remove(monster);
-    this.kills++;
+    if (!monster.robot) this.kills++; // 訓練場的機器人不算擊殺數
     this.onKill?.(monster);
   }
 

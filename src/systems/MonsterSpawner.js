@@ -139,7 +139,7 @@ export class MonsterSpawner {
     return null;
   }
 
-  _spawn(type, x, z, { elite = false, hp } = {}) {
+  _spawn(type, x, z, { elite = false, hp, robot = false } = {}) {
     const monster = this.pool.pop() ?? new Monster(this.sharedMaterials, this.models);
     const diff = this.progression.difficulty();
     const def = config.enemies[type];
@@ -148,10 +148,16 @@ export class MonsterSpawner {
       material: elite ? this.eliteMaterial : this.material,
       hp: hp ?? diff.monsterHp * def.hpMultiplier,
       elite,
+      robot,
     });
     this.monsters.push(monster);
     this.scene.add(monster.mesh);
     return monster;
+  }
+
+  /** 訓練場的哥布林機器人（TrainingSystem 呼叫） */
+  spawnRobot(x, z, hp) {
+    return this._spawn('goblin', x, z, { hp, robot: true });
   }
 
   _spawnNear(player) {
