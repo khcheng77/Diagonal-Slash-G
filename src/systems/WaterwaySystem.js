@@ -75,42 +75,77 @@ export class WaterwaySystem {
     return mesh;
   }
 
+  /**
+   * 道路：沿折線的帶狀網格，每個取樣點一排頂點（各自貼合地面）。
+   * 城外是泥土路（左、中、右三個頂點）；城牆內是柏油路（路緣、柏油、路緣，比泥土路寬），中間另外畫白色虛線。
+   * 兩種路面交界處斷開重新起一段。
+   */
   _createRoads() {
     const rd = config.waterways.road;
+    const pv = rd.paved;
+    const city = config.city;
     const positions = [];
     const colors = [];
     const index = [];
-    const center = new THREE.Color(rd.color);
-    const edge = new THREE.Color(rd.edgeColor);
+    const dirtCenter = new THREE.Color(rd.color);
+    const dirtEdge = new THREE.Color(rd.edgeColor);
+    const asphalt = new THREE.Color(pv.asphaltColor);
+    const curb = new THREE.Color(pv.curbColor);
+    const line = new THREE.Color(pv.lineColor);
     const half = rd.width / 2;
+    const ph = pv.halfWidth;
+    const ac = ph - pv.curbWidth;
+    // 橫截面：[偏移, 顏色]
+    const dirt = [[half, dirtEdge], [0, dirtCenter], [-half, dirtEdge]];
+    const paved = [[ph, curb], [ac, curb], [ac, asphalt], [0, asphalt], [-ac, asphalt], [-ac, curb], [-ph, curb]];
+    const pushVertex = (x, z, lift, col, jitter) => {
+      positions.push(x, heightAt(x, z) + lift, z);
+      _c.copy(col).offsetHSL(0, 0, jitter);
+      colors.push(_c.r, _c.g, _c.b);
+    };
     for (const road of roads) {
       const { pts } = road;
       let prevBase = -1;
+      let prevProfile = null;
+      let dist = 0; // 沿路累積距離（虛線用）
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
+        if (i > 0) dist += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
         // 橋上不畫路面（橋自己有橋面）
         if (bridgeDeckAt(p.x, p.z, 0.6) !== null) {
           prevBase = -1;
           continue;
         }
+        const inCity = Math.hypot(p.x - city.x, p.z - city.z) < city.wallRadius - pv.cityMargin;
+        const profile = inCity ? paved : dirt;
+        if (profile !== prevProfile) prevBase = -1; // 換路面：斷開
+        prevProfile = profile;
         const a = pts[Math.max(0, i - 1)];
         const b = pts[Math.min(pts.length - 1, i + 1)];
         const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
         const nx = -(b.z - a.z) / len;
         const nz = (b.x - a.x) / len;
         const base = positions.length / 3;
-        // 左、中、右三個頂點，各自貼合地面
-        for (const [o, col] of [[half, edge], [0, center], [-half, edge]]) {
-          const x = p.x + nx * o;
-          const z = p.z + nz * o;
-          positions.push(x, heightAt(x, z) + rd.lift, z);
-          // 一點點明暗變化，看起來不會太平
-          _c.copy(col).offsetHSL(0, 0, (((i * 37) % 11) / 11 - 0.5) * 0.04);
-          colors.push(_c.r, _c.g, _c.b);
-        }
+        const jitter = (((i * 37) % 11) / 11 - 0.5) * 0.04; // 一點點明暗變化，看起來不會太平
+        for (const [o, col] of profile) pushVertex(p.x + nx * o, p.z + nz * o, rd.lift, col, jitter);
         if (prevBase >= 0) {
-          const k = prevBase;
-          index.push(k, base, k + 1, k + 1, base, base + 1, k + 1, base + 1, k + 2, k + 2, base + 1, base + 2);
+          for (let k = 0; k < profile.length - 1; k++) {
+            const s0 = prevBase + k;
+            const t0 = base + k;
+            index.push(s0, t0, s0 + 1, s0 + 1, t0, t0 + 1);
+          }
+          // 柏油路中央的白色虛線：在「畫線」的那一段補一個細長四邊形
+          if (inCity && Math.floor(dist / pv.dash) % 2 === 0) {
+            const q = pts[i - 1];
+            const w = pv.lineWidth / 2;
+            const lb = positions.length / 3;
+            const lift = rd.lift + pv.lineLift;
+            pushVertex(q.x + nx * w, q.z + nz * w, lift, line, 0);
+            pushVertex(q.x - nx * w, q.z - nz * w, lift, line, 0);
+            pushVertex(p.x + nx * w, p.z + nz * w, lift, line, 0);
+            pushVertex(p.x - nx * w, p.z - nz * w, lift, line, 0);
+            index.push(lb, lb + 2, lb + 1, lb + 1, lb + 2, lb + 3);
+          }
         }
         prevBase = base;
       }

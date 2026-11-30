@@ -111,36 +111,58 @@ export class TownsfolkSystem {
     return person;
   }
 
-  _spawnCitizen(player) {
+  _newCitizen() {
     const c = config.townsfolk.citizens;
-    const spot = this._spawnPoint(player, c.spawnDistance);
-    if (!spot) return;
     const look = pick(c.models);
-    const entry = this.models?.get(look.file) ?? null;
-    const person = new Townsfolk('citizen', look, entry, {
+    return new Townsfolk('citizen', look, this.models?.get(look.file) ?? null, {
       hp: c.hp,
       speed: c.walkSpeed * rand(0.85, 1.15),
       tint: new THREE.Color(pick(c.tints)),
       hide: c.hideMeshes,
     });
-    person.route = { road: spot.rp.road, i: spot.rp.i, dir: Math.random() < 0.5 ? -1 : 1, lane: spot.lane };
-    this._add(person, spot.pos.x, spot.pos.z);
   }
 
-  _spawnPolice(player) {
+  _newPolice() {
     const pc = config.townsfolk.police;
-    const spot = this._spawnPoint(player, pc.spawnDistance);
-    if (!spot) return;
     const ranged = this.wanted.stars >= pc.rangedMinStars && Math.random() < pc.rangedShare;
     const look = ranged ? pc.ranged : pc.model;
-    const entry = this.models?.get(look.file) ?? null;
-    const person = new Townsfolk('police', look, entry, {
+    const person = new Townsfolk('police', look, this.models?.get(look.file) ?? null, {
       hp: this.progression.policeHp(),
       speed: pc.speed + pc.speedPerStar * this.wanted.stars,
       ranged,
     });
     person.state = 'chase';
+    return person;
+  }
+
+  _spawnCitizen(player) {
+    const spot = this._spawnPoint(player, config.townsfolk.citizens.spawnDistance);
+    if (!spot) return;
+    const person = this._newCitizen();
+    person.route = { road: spot.rp.road, i: spot.rp.i, dir: Math.random() < 0.5 ? -1 : 1, lane: spot.lane };
     this._add(person, spot.pos.x, spot.pos.z);
+  }
+
+  _spawnPolice(player) {
+    const spot = this._spawnPoint(player, config.townsfolk.police.spawnDistance);
+    if (!spot) return;
+    this._add(this._newPolice(), spot.pos.x, spot.pos.z);
+  }
+
+  /**
+   * 在指定位置放一個人（警車放出的警察、被搶車趕下來的司機）。
+   * @param {'citizen'|'police'} role
+   * @param {{fleeFrom?: {x:number, z:number}}} [opts] fleeFrom：一出來就背對那裡逃跑（市民）
+   */
+  spawnAt(role, x, z, opts = {}) {
+    const person = role === 'police' ? this._newPolice() : this._newCitizen();
+    if (role === 'police' && !this.wanted.active) person.state = 'walk';
+    if (opts.fleeFrom && role === 'citizen') {
+      person.state = 'flee';
+      person.stateTimer = config.townsfolk.citizens.fleeTime;
+      person.fleeFrom.set(opts.fleeFrom.x, 0, opts.fleeFrom.z);
+    }
+    return this._add(person, x, z);
   }
 
   remove(person) {

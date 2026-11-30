@@ -48,6 +48,9 @@ import { PetSystem } from '../systems/PetSystem.js';
 import { BountySystem } from '../systems/BountySystem.js';
 import { BountyBoard } from './BountyBoard.js';
 import { BountyTracker } from '../ui/BountyTracker.js';
+import { VehicleSystem } from '../systems/VehicleSystem.js';
+import { KnockdownEffects } from '../systems/KnockdownEffects.js';
+import { CarButton } from '../ui/CarButton.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -185,6 +188,7 @@ export class Game {
     this._createTownsfolk(assets.characters ?? null); // 市民、警察與通緝
     this._createWeapons(); // 槍械（在非法商店買）
     this._createPets(assets.monsters ?? null); // 魔物寶寶（在非法商店買）
+    this._createVehicles(); // 車子、警車（7a）
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -489,11 +493,16 @@ export class Game {
     this._tooLowTimer = Math.max(0, this._tooLowTimer - dt);
     const dying = this._updateDeath(dt);
     const move = dying ? NO_MOVE : this.cameraFollow.screenToWorldDir(this.input.getMove(), this._moveWorld);
-    this.player.fixedUpdate(dt, move);
-    this.buildings.resolveCircle(this.player.position, config.village.collisionRadius);
-    this.chunks.resolveCircle(this.player.position, config.village.collisionRadius);
-    resolveWater(this.player.position, this.player.prevPosition, config.village.collisionRadius); // 河水過不去，只能走橋
-    this.walls.resolve(this.player.position, this.player.prevPosition, config.village.collisionRadius, 'ally'); // 城門可以通過
+    if (!this.vehicles.driving) {
+      this.player.fixedUpdate(dt, move);
+      this.buildings.resolveCircle(this.player.position, config.village.collisionRadius);
+      this.chunks.resolveCircle(this.player.position, config.village.collisionRadius);
+      resolveWater(this.player.position, this.player.prevPosition, config.village.collisionRadius); // 河水過不去，只能走橋
+      this.walls.resolve(this.player.position, this.player.prevPosition, config.village.collisionRadius, 'ally'); // 城門可以通過
+    }
+    // 車子：開車時玩家跟著車走（搖桿／WASD 控制車子）
+    this.vehicles.fixedUpdate(dt, move);
+    this.vehicles.syncPlayer();
 
     const events = this.spawner.fixedUpdate(dt, this.player, this.companions.alive);
     for (const m of this.spawner.monsters) {
@@ -512,8 +521,11 @@ export class Game {
     this.pets.fixedUpdate(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
-    this.shops.fixedUpdate(dt, this.player);
-    if (this.city.atHallDoor(this.player.position) && !this.death) this.openBoard(); // 市政府門口：懸賞公告
+    if (!this.vehicles.driving) {
+      // 開車經過不會打開商店或懸賞公告
+      this.shops.fixedUpdate(dt, this.player);
+      if (this.city.atHallDoor(this.player.position) && !this.death) this.openBoard(); // 市政府門口：懸賞公告
+    }
     // 目前所在的區（小地圖標示）；走進／走出城時顯示橫幅
     this._village = this.buildings.villageAt?.(this.player.position) ?? null;
     const cityEvent = this.city.update(this.player.position);
@@ -615,6 +627,102 @@ export class Game {
     };
   }
 
+  _createVehicles() {
+    this.knockdowns = new KnockdownEffects(this.scene);
+    const v = new VehicleSystem({
+      scene: this.scene,
+      player: this.player,
+      spawner: this.spawner,
+      townsfolk: this.townsfolk,
+      city: this.city,
+      wanted: this.wanted,
+      sfx: this.sfx,
+    });
+    v.resolveCircle = (pos, r) => {
+      this.buildings.resolveCircle(pos, r);
+      this.chunks.resolveCircle(pos, r);
+    };
+    v.resolveWater = (pos, prev, r) => resolveWater(pos, prev, r);
+    v.resolveWall = (pos, prev, r) => this.walls.resolve(pos, prev, r, 'ally'); // 車子也走城門
+    v.isBlocked = (x, z) => this.buildings.isBlocked(x, z) || this.chunks.isBlocked(x, z);
+    v.onRunOver = (target, vel, car) => this.onRunOver(target, vel, car);
+    v.onRamPlayer = (damage, x, z) => this.director.hurtPlayer(damage, x, z, 8);
+    v.onCrash = (speed) => {
+      if (this.playTime - (this._crashAt ?? -1) < 0.4) return;
+      this._crashAt = this.playTime;
+      this.sfx.play('crash');
+      this.cameraFollow.addTrauma(Math.min(0.6, speed / 30));
+    };
+    v.onDeployPolice = (x, z, n) => {
+      for (let i = 0; i < n; i++) this.townsfolk.spawnAt('police', x + (i ? 1.6 : -1.6), z + 1.2);
+      this.sfx.play('door');
+    };
+    this.vehicles = v;
+    this.carButton = new CarButton(() => this.toggleCar());
+  }
+
+  /** 不管狀態直接下車（倒下時） */
+  toggleCarForce() {
+    const pos = this.vehicles.exit();
+    if (pos) this.player.placeAt(pos.x, pos.z, this.player.yaw);
+    this.player.object.visible = true;
+  }
+
+  /** 上車（搶車不算犯罪：原本的司機被趕下來逃跑）／下車 */
+  toggleCar() {
+    if (this.paused || this.death || this.player.dead) return;
+    const v = this.vehicles;
+    if (v.driving) {
+      const pos = v.exit();
+      this.player.placeAt(pos.x, pos.z, this.player.yaw);
+      this.player.prevPosition.copy(this.player.position);
+      this.player.velocity.set(0, 0, 0);
+      this.player.object.visible = true;
+      this.sfx.play('door');
+      return;
+    }
+    const car = v.nearestCar();
+    if (!car) return;
+    const evicted = v.enter(car);
+    if (evicted) {
+      // 原本的司機被趕下車：路人尖叫逃跑；警察下車（通緝中就追你）
+      const side = config.vehicles.car.width / 2 + 1;
+      const x = car.position.x - Math.cos(car.heading) * side;
+      const z = car.position.z + Math.sin(car.heading) * side;
+      this.townsfolk.spawnAt(evicted === 'police' ? 'police' : 'citizen', x, z, { fleeFrom: car.position });
+      if (evicted === 'npc') this.sfx.play('scream');
+    }
+    this.player.object.visible = false;
+    this.player.aimTimer = 0;
+    this.sfx.play('carStart');
+    if (!this._carHintShown) {
+      this._carHintShown = true;
+      this.banner.show('開車中', ['推搖桿／WASD 的方向就是車子要開的方向', '撞到魔物或人會把他們撞倒；按 F 或按鈕下車']);
+    }
+  }
+
+  /** 開車撞到：怪物、市民、警察直接倒地（Boss 只受傷、車子停下）。撞到人和砍到人一樣算犯罪 */
+  onRunOver(target, vel, car) {
+    if (target.townsfolk) {
+      this.onTownsfolkHit(target, true);
+      this.onTownsfolkKill(target, null, vel);
+    } else if (target.isBoss) {
+      if (this.playTime - (target._impactAt ?? -Infinity) < config.vehicles.bossImpactCooldown) return;
+      target._impactAt = this.playTime;
+      const n = new THREE.Vector3(Math.random() - 0.5, 0.8, Math.random() - 0.5).normalize();
+      this.combat.damageMonster(target, this.progression.slashStats().damage * config.vehicles.bossImpactDamage, car.position, n);
+      car.speed = -car.speed * 0.2; // 撞上大傢伙：彈回來
+      this.sfx.play('crash');
+      this.cameraFollow.addTrauma(0.5);
+      return;
+    } else {
+      this.knockdowns.add(target.mesh, vel, null);
+      this.combat.killOutright(target);
+    }
+    this.sfx.play('thud');
+    this.cameraFollow.addTrauma(0.15);
+  }
+
   /** 砍到市民或警察：通緝、附近的市民逃跑 */
   onTownsfolkHit(person, killed) {
     const kind = person.role === 'police' ? (killed ? 'killPolice' : 'hitPolice') : killed ? 'killCitizen' : 'hitCitizen';
@@ -627,8 +735,11 @@ export class Game {
   }
 
   /** 市民或警察被砍倒：切成兩半、掉金幣（不給經驗） */
-  onTownsfolkKill(person, plane) {
-    if (plane) {
+  onTownsfolkKill(person, plane, impact = null) {
+    if (impact) {
+      // 被車撞倒：播放倒地動作、飛出去
+      this.knockdowns.add(person.mesh, impact, person.anim?.entry.clips.get(config.characterModels.clips.death) ?? null);
+    } else if (plane) {
       if (person.anim) this.slices.sliceAnimated(person.anim, person.velocity, plane, person.tint);
       else this.slices.slice(person.body, plane, person.velocity, person.tint);
     }
@@ -644,7 +755,7 @@ export class Game {
 
   /** 每步：市民與警察、通緝星數 */
   _updateTownsfolk(dt) {
-    const seen = this.townsfolk.fixedUpdate(dt, this.player);
+    const seen = this.townsfolk.fixedUpdate(dt, this.player) || this.vehicles.policeSees(); // 警察或警車看得到你
     const p = this.player.position;
     const change = this.wanted.update(dt, seen && !this.player.dead, this.city.inside(p.x, p.z));
     if (change === 'cleared') {
@@ -822,6 +933,7 @@ export class Game {
 
   /** 倒下：播放倒地動作、畫面漸暗，之後在最近的村莊醒來（等級、經驗、金幣都保留）。 */
   onPlayerDeath() {
+    if (this.vehicles.driving) this.toggleCarForce(); // 倒下時先下車
     // 通緝中倒下 = 被逮捕：醒來時付罰款、通緝解除
     this.death = { phase: 'out', t: 0, hadBoss: !!this.spawner.boss, respawn: this._nearestRespawn(this.player.position), busted: this.wanted.active };
     this.player.dead = true;
@@ -875,6 +987,8 @@ export class Game {
     this.director.onPlayerDeath(hadBoss);
     this.companions.regroup();
     this.townsfolk.clear(); // 醒來的地方重新生成市民（警察也撤走）
+    this.vehicles.clear();
+    this.knockdowns.clear();
     this.weapons.clear();
     this.pets.setActive(this.pets.active); // 寶寶也一起回來
     this.chunks.update(player.position.x, player.position.z, true);
@@ -910,6 +1024,9 @@ export class Game {
     this.companions.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.townsfolk.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.weapons.render(alpha, frameDt);
+    this.vehicles.render(alpha, frameDt);
+    this.knockdowns.update(this.hitStop.remaining > 0 ? 0 : frameDt);
+    this.carButton.update(this.death ? null : this.vehicles.driving ? 'exit' : this.vehicles.nearestCar() ? 'enter' : null);
     this.pets.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.shops.render(frameDt);
     this.chapels.render(frameDt);
@@ -929,7 +1046,8 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
 
     // 判定使用這一幀已更新的矩陣；擊殺產生的切片下一幀出現（倒下中不能斬擊）
-    if (this.death) {
+    if (this.death || this.vehicles.driving) {
+      // 倒下中、開車中：不能斬擊、開槍
       this.slashInput.consumeSegments();
       this.gunInput.consumeTaps();
     } else {

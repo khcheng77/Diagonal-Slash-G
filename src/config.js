@@ -533,6 +533,19 @@ export const config = {
       color: '#a38a5f',
       edgeColor: '#8a7350',
       treeClearance: 2.5, // 道路兩側多寬不長樹
+      // 城裡的街道鋪成柏油路（7a）：比泥土路寬，兩側有路緣，中間有白色虛線。
+      // 只影響畫面；房子與道路的距離仍以 width 計算（街屋離中心線至少約 3.4 公尺）
+      paved: {
+        halfWidth: 3.1, // 含路緣
+        curbWidth: 0.4,
+        asphaltColor: '#4b4d52',
+        curbColor: '#a9a49a',
+        lineColor: '#e9e4d2',
+        lineWidth: 0.16,
+        dash: 3, // 虛線長度（公尺），間隔一樣長
+        lineLift: 0.02, // 標線比路面再高一點
+        cityMargin: 2, // 城牆內側幾公尺內才鋪柏油
+      },
     },
     bridge: {
       width: 4.4,
@@ -883,6 +896,71 @@ export const config = {
     elite: { minLevel: 3, count: [2, 4], goldPer: 45, xpPer: 30 },
     // 區域魔王：打倒某一隻區域魔王
     lair: { minLevel: 3, gold: 260, xp: 160 },
+  },
+
+  // 車子（7a）：城裡的街道上有路人開的車（可以搶來開，不算犯罪），通緝 2 星起警車出動。
+  // 開車時：搖桿／WASD 推向哪個方向，車子就轉向並開過去，放開就煞車；不能斬擊、開槍。
+  // 坐在車上受到任何攻擊都只扣 damageInCar；你開的車撞到怪物、市民、警察會直接把他們撞倒（Boss 只會受傷）。
+  vehicles: {
+    car: {
+      length: 4,
+      width: 1.9,
+      maxSpeed: 17, // 公尺／秒（走路是 6）
+      reverseSpeed: 5,
+      acceleration: 11,
+      brake: 22,
+      drag: 1.2, // 沒踩油門時的減速
+      turnRate: 2.4, // 弧度／秒（低速時轉得慢）
+      reverseAngle: 115, // 推的方向和車頭差超過幾度就倒車
+      collisionRadius: 1, // 車身用前後兩個圓近似
+      circleOffset: 1.05, // 兩個圓離車中心多遠（沿車頭方向）
+      crashSpeedLoss: 0.45, // 撞到房子、牆、樹時速度剩多少
+      crashSoundSpeed: 5, // 超過這個速度撞到東西才播撞擊聲
+    },
+    damageInCar: 1, // 坐在車上受到任何攻擊只扣這麼多
+    enterRange: 3.6, // 離車子中心多近可以上車
+    killSpeed: 4, // 你開的車超過這個速度撞到人或怪物就撞倒
+    impactRadius: 0.5, // 撞擊判定：加在車身半徑與目標半徑上
+    bossImpactDamage: 3, // 撞到 Boss／區域魔王：造成「斬擊傷害 × 此值」，車子停下
+    bossImpactCooldown: 0.8,
+    traffic: {
+      maxNear: 5, // 玩家附近同時最多幾台路人車
+      spawnInterval: 1.5,
+      spawnDistance: [38, 60], // 在霧裡生成
+      despawnDistance: 80,
+      cruiseSpeed: 7,
+      lane: 1.5, // 靠右行駛：離中心線多遠
+      brakeDistance: 7, // 前方這個距離內有人或車就煞車
+      lookAhead: 3, // 往前看幾個道路取樣點（2 公尺一個）
+      colors: ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60', '#ecf0f1', '#8e44ad', '#d35400', '#34495e'],
+    },
+    police: {
+      maxByStars: [0, 0, 1, 2, 2, 3], // 通緝 N 星時最多幾台警車
+      spawnInterval: 4,
+      spawnDistance: [40, 60],
+      despawnDistance: 90,
+      chaseSpeed: 14,
+      speedPerStar: 0.8,
+      deployDistance: 10, // 你在走路時，警車開到這個距離內就停下、放出警察
+      officers: 2,
+      ramDamage: 15, // 撞到走路的你
+      ramCooldown: 1.2,
+      bodyColor: '#f4f4f4',
+      trimColor: '#1d2b50',
+      sirenInterval: 1.2, // 警笛聲的間隔（離你 sirenDistance 內才播）
+      sirenDistance: 45,
+      lightFlash: 0.25, // 警示燈紅藍切換（秒）
+    },
+    // 被撞倒：往車子前進方向飛出、倒地，停留一陣子後淡出
+    knockdown: {
+      maxActive: 12,
+      launchFactor: 0.6, // 飛出速度 = 車速 × 此值
+      upSpeed: 3,
+      fallTime: 0.35, // 魔物沒有倒地動作：用這麼久往後倒
+      lieTime: 2.2,
+      fadeTime: 0.7,
+      friction: 6, // 落地後滑行的減速（公尺／秒²）
+    },
   },
 
   // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）

@@ -1009,3 +1009,40 @@ body {
     max-width: 46vw;
   }
 }
+
+/* ---------- 上車／下車按鈕（7a） ---------- */
+.car-button {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); /* 武器按鈕上方 */
+  z-index: 11;
+  display: none;
+  padding: 10px 16px;
+  border: 2px solid #6b4a2b;
+  border-radius: 14px;
+  background: #f0c869;
+  color: #2a2116;
+  font: 700 16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.car-button.visible {
+  display: block;
+}
+
+.car-button.exit {
+  background: #e4d9c6;
+}
+
+.car-button:active {
+  transform: scale(0.95);
+}
+
+@media (max-width: 640px) {
+  .car-button {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 184px); /* 武器按鈕上方 */
+  }
+}

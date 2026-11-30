@@ -286,6 +286,14 @@ export class CombatSystem {
     this.onKill?.(monster);
   }
 
+  /** 直接打倒（被車撞）：不切開，其他和擊殺一樣（經驗、金幣、計數）。切片之外的特效由呼叫端處理 */
+  killOutright(monster) {
+    if (!monster.alive) return;
+    monster.hp = 0;
+    monster.alive = false;
+    this._kill(monster, null);
+  }
+
   /**
    * 同伴造成的傷害（不觸發命中停頓）。死亡時沿給定法線、穿過怪物中心的平面切開。
    * @param {THREE.Vector3} from 攻擊來源（決定擊退方向）

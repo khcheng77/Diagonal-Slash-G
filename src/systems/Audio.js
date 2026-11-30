@@ -223,6 +223,24 @@ export class Sfx {
 
 /** 各音效的配方 */
 const SOUNDS = {
+  // 車子（7a）
+  carStart: (s, t) => {
+    s.tone(t, { type: 'sawtooth', f0: 50, f1: 90, dur: 0.5, gain: 0.12, filter: { type: 'lowpass', f0: 500 } });
+    s.tone(t + 0.45, { type: 'sawtooth', f0: 70, f1: 60, dur: 0.35, gain: 0.08, filter: { type: 'lowpass', f0: 400 } });
+  },
+  door: (s, t) => s.hiss(t, { type: 'lowpass', f0: 900, f1: 300, dur: 0.12, gain: 0.25 }),
+  crash: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 2400, f1: 300, dur: 0.4, gain: 0.45 });
+    s.tone(t, { type: 'square', f0: 140, f1: 50, dur: 0.2, gain: 0.12, filter: { type: 'lowpass', f0: 800 } });
+  },
+  thud: (s, t) => {
+    s.tone(t, { type: 'sine', f0: 160, f1: 50, dur: 0.22, gain: 0.35 });
+    s.hiss(t, { type: 'lowpass', f0: 1200, f1: 300, dur: 0.15, gain: 0.25 });
+  },
+  siren: (s, t) => {
+    s.tone(t, { type: 'triangle', f0: 760, f1: 960, dur: 0.55, gain: 0.07 });
+    s.tone(t + 0.6, { type: 'triangle', f0: 960, f1: 760, dur: 0.55, gain: 0.07 });
+  },
   // 槍械（6c）
   pistol: (s, t) => {
     s.hiss(t, { type: 'lowpass', f0: 2600, f1: 600, dur: 0.14, gain: 0.32 });

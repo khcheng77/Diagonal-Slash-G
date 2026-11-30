@@ -19,6 +19,11 @@ export class EncounterDirector {
   /** 玩家受傷（含音效與震動）；回傳是否真的扣血 */
   hurtPlayer(damage, fromX, fromZ, extraKnockback = 0) {
     const { player, cameraFollow, sfx } = this.game;
+    // 坐在車上：任何攻擊都只扣一點點，也不會被擊退
+    if (this.game.vehicles?.driving) {
+      damage = config.vehicles.damageInCar;
+      extraKnockback = 0;
+    }
     if (!player.takeDamage(damage, fromX, fromZ)) return false;
     if (extraKnockback > 0) {
       const dx = player.position.x - fromX;
