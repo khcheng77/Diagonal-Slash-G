@@ -954,6 +954,22 @@ export const config = {
       sirenDistance: 45,
       lightFlash: 0.25, // 警示燈紅藍切換（秒）
     },
+    // 報廢：別人的車被你的車撞到（或兩台車互撞得夠快）就報廢：變黑、冒煙、司機下車，lifetime 秒後淡出消失。
+    // 你開過的車永遠不會報廢。互撞時推開的距離大部分算在對方身上，你的車每次撞擊只掉一點速度（不會被擠到動不了）
+    wreck: {
+      playerHitSpeed: 1.5, // 你的車以超過這個相對速度碰到別人的車，那台就報廢
+      crashSpeed: 3, // 兩台別人的車互撞超過這個相對速度，兩台都報廢
+      burntColor: '#2b2622', // 報廢後車身混成燒焦的炭黑色
+      burnt: 0.95, // 混入多少（1 = 完全變成 burntColor；線性色彩空間，0.8 還看得出原本的顏色）
+      smokeTime: 5, // 冒煙幾秒
+      smokeInterval: 0.3,
+      lifetime: 12, // 幾秒後開始淡出
+      fadeTime: 1,
+      friction: 9, // 報廢的車滑行減速（公尺／秒²）
+      playerPushShare: 0.15, // 和你的車互推時，你的車只被推開這個比例
+      playerSpeedKeep: 0.85, // 你的車每次撞擊保留多少速度
+      bumpCooldown: 0.5, // 同一台車多久才會再因為碰撞掉速度
+    },
     // 被撞倒：往車子前進方向飛出、倒地，停留一陣子後淡出
     knockdown: {
       maxActive: 12,

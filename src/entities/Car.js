@@ -49,6 +49,27 @@ export class Car {
     this.lightTimer = 0;
     this.pitch = 0;
     this.roll = 0;
+    this.wrecked = false;
+    this.wreckTimer = 0;
+    this.playerOwned = false; // 玩家開過的車：不會報廢
+    this.bumpTimer = 0;
+  }
+
+  /** 報廢：熄火、變黑、警示燈熄掉（之後由 VehicleSystem 冒煙、淡出） */
+  wreck() {
+    this.wrecked = true;
+    this.wreckTimer = 0;
+    this.driver = null;
+    this.route = null;
+    const w = config.vehicles.wreck;
+    this.material.color.lerp(new THREE.Color(w.burntColor), w.burnt);
+    if (this.lights) for (const l of this.lights) l.visible = false;
+  }
+
+  /** 淡出（0..1） */
+  setOpacity(o) {
+    this.material.transparent = o < 1;
+    this.material.opacity = o;
   }
 
   get forwardX() {
@@ -101,7 +122,7 @@ export class Car {
     this.object.position.lerpVectors(this.prevPosition, this.position, alpha);
     const h = this.prevHeading + shortestAngle(this.prevHeading, this.heading) * alpha;
     this.object.quaternion.copy(_q.setFromEuler(_e.set(this.pitch, h, this.roll, 'YXZ')));
-    if (this.lights) {
+    if (this.lights && !this.wrecked) {
       this.lightTimer += dt;
       const on = Math.floor(this.lightTimer / config.vehicles.police.lightFlash) % 2 === 0;
       this.lights[0].visible = on;

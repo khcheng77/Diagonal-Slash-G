@@ -37,6 +37,7 @@ export class VehicleSystem {
     this.onRamPlayer = () => {};
     this.onCrash = () => {};
     this.onDeployPolice = () => {};
+    this.onWreck = () => {};
     // 路人車的路線：城牆內、離城牆有點距離、不在河上的街道點
     this.roadPoints = townsfolk.roadPoints.filter((rp) => {
       const q = rp.road.pts[rp.i];
@@ -116,6 +117,7 @@ export class VehicleSystem {
     let best = null;
     let bestD = config.vehicles.enterRange;
     for (const c of this.cars) {
+      if (c.wrecked) continue; // 報廢的車開不動
       const d = Math.hypot(c.position.x - p.x, c.position.z - p.z);
       if (d < bestD) {
         best = c;
@@ -130,6 +132,7 @@ export class VehicleSystem {
     const evicted = car.driver === 'npc' || car.driver === 'police' ? car.driver : null;
     car.driver = 'player';
     car.route = null;
+    car.playerOwned = true;
     this.driving = car;
     return evicted;
   }
@@ -184,7 +187,10 @@ export class VehicleSystem {
         this.remove(car);
         continue;
       }
-      if (car === this.driving) this._drivePlayer(dt, car, move);
+      car.bumpTimer = Math.max(0, car.bumpTimer - dt);
+      if (car.wrecked) {
+        if (this._updateWreck(dt, car)) continue;
+      } else if (car === this.driving) this._drivePlayer(dt, car, move);
       else if (car.driver === 'npc') this._driveTraffic(dt, car);
       else if (car.driver === 'police') this._drivePolice(dt, car, d);
       else this._coast(dt, car);
@@ -215,6 +221,35 @@ export class VehicleSystem {
     const rate = Math.sign(target - car.speed) === Math.sign(car.speed) || car.speed === 0 ? c.acceleration : c.brake;
     const delta = target - car.speed;
     car.speed += Math.sign(delta) * Math.min(Math.abs(delta), rate * dt);
+  }
+
+  /** 報廢的車：滑行停下、冒煙，時間到淡出移除；回傳是否已移除 */
+  _updateWreck(dt, car) {
+    const W = config.vehicles.wreck;
+    car.wreckTimer += dt;
+    car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), W.friction * dt);
+    if (car.wreckTimer < W.smokeTime) {
+      car.smokeTimer = (car.smokeTimer ?? 0) - dt;
+      if (car.smokeTimer <= 0) {
+        car.smokeTimer = W.smokeInterval;
+        this.onSmoke?.(car.position.x, car.position.y + 1.3, car.position.z);
+      }
+    }
+    const fade = (car.wreckTimer - W.lifetime) / W.fadeTime;
+    if (fade >= 1) {
+      this.remove(car);
+      return true;
+    }
+    if (fade > 0) car.setOpacity(1 - fade);
+    return false;
+  }
+
+  /** 讓一台車報廢（你開過的車不會） */
+  _wreck(car) {
+    if (car.wrecked || car.playerOwned) return;
+    const driver = car.driver;
+    car.wreck();
+    this.onWreck(car, driver);
   }
 
   _coast(dt, car) {
@@ -343,9 +378,15 @@ export class VehicleSystem {
     }
   }
 
-  /** 車與車：中心距離太近就互推；警車撞到玩家的車：玩家受傷 */
+  /**
+   * 車與車：中心距離太近就互推。
+   * - 你的車撞到別人的車：那台報廢；推開的距離大部分算在對方身上，你的車每次撞擊只掉一點速度（不會被擠住）
+   * - 兩台別人的車撞得夠快：都報廢
+   * - 警車撞到你的車：你受傷（坐在車上只扣 damageInCar）
+   */
   _collideCars() {
     const V = config.vehicles;
+    const W = V.wreck;
     const min = V.car.width + 0.4;
     for (let i = 0; i < this.cars.length; i++) {
       for (let j = i + 1; j < this.cars.length; j++) {
@@ -356,20 +397,39 @@ export class VehicleSystem {
         const d = Math.hypot(dx, dz);
         const lim = min + Math.abs(dx * a.forwardX + dz * a.forwardZ) / (d || 1) * (V.car.length - V.car.width) * 0.5;
         if (d >= lim || d < 1e-4) continue;
-        const push = (lim - d) / 2;
-        a.position.x -= (dx / d) * push;
-        a.position.z -= (dz / d) * push;
-        b.position.x += (dx / d) * push;
-        b.position.z += (dz / d) * push;
-        const rel = Math.abs(a.speed - b.speed);
-        a.speed *= 0.6;
-        b.speed *= 0.6;
         const mine = a === this.driving ? a : b === this.driving ? b : null;
         const other = mine === a ? b : a;
-        if (mine && rel > 2) this.onCrash(rel);
-        if (mine && other.driver === 'police' && other.cooldown <= 0) {
-          other.cooldown = V.police.ramCooldown;
-          this.onRamPlayer(V.damageInCar, other.position.x, other.position.z);
+        // 推開：和你的車互推時，大部分推對方
+        const shareA = mine === a ? W.playerPushShare : mine === b ? 1 - W.playerPushShare : 0.5;
+        const overlap = lim - d;
+        a.position.x -= (dx / d) * overlap * shareA;
+        a.position.z -= (dz / d) * overlap * shareA;
+        b.position.x += (dx / d) * overlap * (1 - shareA);
+        b.position.z += (dz / d) * overlap * (1 - shareA);
+        // 相對速度（向量）
+        const rel = Math.hypot(a.forwardX * a.speed - b.forwardX * b.speed, a.forwardZ * a.speed - b.forwardZ * b.speed);
+        if (mine) {
+          if (mine.bumpTimer <= 0 && rel > W.playerHitSpeed) {
+            mine.bumpTimer = W.bumpCooldown;
+            mine.speed *= W.playerSpeedKeep;
+            this.onCrash(rel);
+          }
+          if (other.driver === 'police' && other.cooldown <= 0) {
+            other.cooldown = V.police.ramCooldown;
+            this.onRamPlayer(V.damageInCar, other.position.x, other.position.z);
+          }
+          if (rel > W.playerHitSpeed) this._wreck(other);
+          other.speed *= 0.5;
+        } else {
+          if (rel > W.crashSpeed) {
+            this._wreck(a);
+            this._wreck(b);
+          }
+          for (const c of [a, b]) {
+            if (c.bumpTimer > 0) continue;
+            c.bumpTimer = W.bumpCooldown;
+            c.speed *= 0.7;
+          }
         }
       }
     }

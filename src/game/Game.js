@@ -659,6 +659,19 @@ export class Game {
       this.sfx.play('crash');
       this.cameraFollow.addTrauma(Math.min(0.6, speed / 30));
     };
+    // 報廢：冒煙；司機下車（警察照樣追你、路人逃跑）
+    v.onSmoke = (x, y, z) => this.dust.burst(x, y, z, 0.4, 3, 0.35);
+    v.onWreck = (car, driver) => {
+      this.dust.burst(car.position.x, car.position.y + 1, car.position.z, 1.2, 24, 1.2);
+      const near = Math.hypot(car.position.x - this.player.position.x, car.position.z - this.player.position.z) < 50;
+      if (near) this.sfx.play('crash');
+      if (driver !== 'npc' && driver !== 'police') return;
+      const side = config.vehicles.car.width / 2 + 1;
+      const x = car.position.x - Math.cos(car.heading) * side;
+      const z = car.position.z + Math.sin(car.heading) * side;
+      if (this.buildings.isBlocked(x, z) || this.chunks.isBlocked(x, z)) return;
+      this.townsfolk.spawnAt(driver === 'police' ? 'police' : 'citizen', x, z, { fleeFrom: car.position });
+    };
     v.onDeployPolice = (x, z, n) => {
       for (let i = 0; i < n; i++) this.townsfolk.spawnAt('police', x + (i ? 1.6 : -1.6), z + 1.2);
       this.sfx.play('door');
