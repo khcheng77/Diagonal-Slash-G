@@ -380,7 +380,8 @@ export class VehicleSystem {
 
   /**
    * 車與車：中心距離太近就互推。
-   * - 你的車撞到別人的車：那台報廢；推開的距離大部分算在對方身上，你的車每次撞擊只掉一點速度（不會被擠住）
+   * - 別人的車碰到你的車（正在開的、或你開過停在路邊的）：不管速度，那台都報廢；
+   *   推開的距離大部分算在對方身上，你的車每次撞擊只掉一點速度（不會被擠住）
    * - 兩台別人的車撞得夠快：都報廢
    * - 警車撞到你的車：你受傷（坐在車上只扣 damageInCar）
    */
@@ -397,7 +398,10 @@ export class VehicleSystem {
         const d = Math.hypot(dx, dz);
         const lim = min + Math.abs(dx * a.forwardX + dz * a.forwardZ) / (d || 1) * (V.car.length - V.car.width) * 0.5;
         if (d >= lim || d < 1e-4) continue;
-        const mine = a === this.driving ? a : b === this.driving ? b : null;
+        // 「你的車」：正在開的、或你開過停在路邊的（兩台都是你的就只互推）
+        const mineA = a === this.driving || a.playerOwned;
+        const mineB = b === this.driving || b.playerOwned;
+        const mine = mineA && !mineB ? a : mineB && !mineA ? b : null;
         const other = mine === a ? b : a;
         // 推開：和你的車互推時，大部分推對方
         const shareA = mine === a ? W.playerPushShare : mine === b ? 1 - W.playerPushShare : 0.5;
@@ -409,16 +413,16 @@ export class VehicleSystem {
         // 相對速度（向量）
         const rel = Math.hypot(a.forwardX * a.speed - b.forwardX * b.speed, a.forwardZ * a.speed - b.forwardZ * b.speed);
         if (mine) {
-          if (mine.bumpTimer <= 0 && rel > W.playerHitSpeed) {
+          if (mine === this.driving && mine.bumpTimer <= 0 && rel > W.playerHitSpeed) {
             mine.bumpTimer = W.bumpCooldown;
             mine.speed *= W.playerSpeedKeep;
             this.onCrash(rel);
           }
-          if (other.driver === 'police' && other.cooldown <= 0) {
+          if (mine === this.driving && other.driver === 'police' && other.cooldown <= 0) {
             other.cooldown = V.police.ramCooldown;
             this.onRamPlayer(V.damageInCar, other.position.x, other.position.z);
           }
-          if (rel > W.playerHitSpeed) this._wreck(other);
+          this._wreck(other); // 碰到你的車就報廢，不管速度
           other.speed *= 0.5;
         } else {
           if (rel > W.crashSpeed) {
