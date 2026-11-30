@@ -870,12 +870,29 @@ export const config = {
     heartOffset: 0.35, // 在模型頭頂上方多高（模型座標，會跟著體型縮放）
   },
 
+  // 市政府懸賞任務（6e）：在市政府門口看公告、接任務；完成後回市政府領賞（金幣＋經驗）。
+  // 獎勵隨等級成長：× (1 + rewardPerLevel·(等級-1))，由 Progression.bountyReward 換算
+  bounties: {
+    offers: 3, // 公告欄上同時有幾張懸賞
+    maxActive: 3, // 最多同時接幾張
+    rewardPerLevel: 0.15,
+    weights: { hunt: 6, elite: 2, lair: 2 }, // 各種懸賞出現的權重
+    // 討伐：打倒 N 隻某種魔物（只會出現你目前等級遇得到的種類）
+    hunt: { count: [6, 12], countPerLevel: 0.4, goldPer: 7, xpPer: 5, typeFactor: { goblin: 1, runner: 1.1, archer: 1.5, brute: 2 } },
+    // 精英：打倒 N 隻精英怪（精英怪出現後才有）
+    elite: { minLevel: 3, count: [2, 4], goldPer: 45, xpPer: 30 },
+    // 區域魔王：打倒某一隻區域魔王
+    lair: { minLevel: 3, gold: 260, xp: 160 },
+  },
+
   // 晨星城：城內沒有魔物；市政府是城中心的地標（不可破壞）
   city: {
     ...CITY,
     hall: CITY_HALL,
     hallSignHeight: 3.6, // 市政府招牌高度（正門上方）
     hallSignOffset: 4.6, // 招牌在建築中心前方多遠（正面在 +4）
+    hallDoorOffset: 5.6, // 懸賞公告的觸發點在建築中心前方多遠
+    hallTriggerRadius: 2, // 走到這個距離內就打開懸賞公告（要先走出去才會再開）
     compassColor: '#ffd9a0', // 「市政府」指引箭頭
     groundColor: '#a39274', // 城裡踩實的泥土地
     groundBlend: 0.8, // 混入多少（1 = 完全蓋掉草地）

@@ -9,8 +9,9 @@ export class ShopMenu {
    * @param {(id: string, action: string) => void} handlers.onBuy 點了某商品的某個按鈕
    * @param {(tab: string) => void} handlers.onTab 切換分頁
    * @param {() => void} handlers.onClose
+   * @param {string} [closeLabel] 關閉按鈕的文字
    */
-  constructor({ onBuy, onTab, onClose }) {
+  constructor({ onBuy, onTab, onClose }, closeLabel = '離開商店') {
     this.handlers = { onBuy, onTab, onClose };
     this.isOpen = false;
 
@@ -23,7 +24,7 @@ export class ShopMenu {
         <div class="shop-gold"><i class="coin"></i><b></b></div>
         <div class="shop-tabs"></div>
         <div class="shop-list"></div>
-        <button type="button" class="pause-primary" data-action="close">離開商店</button>
+        <button type="button" class="pause-primary" data-action="close"></button>
         <p class="pause-note"></p>
       </div>
     `;
@@ -34,6 +35,7 @@ export class ShopMenu {
     this.tabsEl = this.overlay.querySelector('.shop-tabs');
     this.list = this.overlay.querySelector('.shop-list');
     this.noteEl = this.overlay.querySelector('.pause-note');
+    this.overlay.querySelector('[data-action="close"]').textContent = closeLabel;
     this.overlay.querySelector('[data-action="close"]').addEventListener('click', () => this.handlers.onClose());
     this.overlay.addEventListener('click', (e) => {
       if (e.target === this.overlay) this.handlers.onClose();

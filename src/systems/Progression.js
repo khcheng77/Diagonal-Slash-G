@@ -61,6 +61,11 @@ export class Progression {
     return this.slashStats(level).damage * factor;
   }
 
+  /** 懸賞獎勵（金幣或經驗）隨等級成長 */
+  bountyReward(base, level = this.level) {
+    return Math.round(base * (1 + config.bounties.rewardPerLevel * (level - 1)));
+  }
+
   /** 魔物寶寶的攻擊力：斬擊傷害 × 種類倍率 × 成長階段的 power */
   petDamage(ratio, power, level = this.level) {
     return this.slashStats(level).damage * ratio * power;

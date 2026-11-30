@@ -45,6 +45,9 @@ import { GunInput } from '../input/GunInput.js';
 import { WeaponBar } from '../ui/WeaponBar.js';
 import { IllegalShop } from './IllegalShop.js';
 import { PetSystem } from '../systems/PetSystem.js';
+import { BountySystem } from '../systems/BountySystem.js';
+import { BountyBoard } from './BountyBoard.js';
+import { BountyTracker } from '../ui/BountyTracker.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -191,6 +194,21 @@ export class Game {
       onTab: (tab) => this.shop.setTab(tab),
       onClose: () => this.closeShop(),
     });
+    // 市政府懸賞（6e）
+    this.bounties = new BountySystem(this.progression);
+    this.bountyTracker = new BountyTracker();
+    this.boardMenu = new ShopMenu({
+      onBuy: (id, action) => this.board.act(id, action),
+      onTab: () => {},
+      onClose: () => this.closeBoard(),
+    }, '離開市政府');
+    this.board = new BountyBoard({
+      menu: this.boardMenu,
+      bounties: this.bounties,
+      economy: this.economy,
+      onClaim: (b) => this.claimBounty(b),
+      feedback: { sfx: this.sfx, save: () => this.saveNow() },
+    });
     this.shop = new IllegalShop({
       menu: this.shopMenu,
       economy: this.economy,
@@ -278,6 +296,7 @@ export class Game {
     this.companions.restore(p.companions, p.downed);
     this.weapons.restore(p.weapons, p.weapon);
     this.pets.restore(p.pets, p.pet);
+    this.bounties.restore(p.bounties);
     return true;
   }
 
@@ -298,6 +317,7 @@ export class Game {
       downed: this.companions.downedKinds,
       ...this.weapons.serialize(), // weapons、weapon（選填）
       ...this.pets.serialize(), // pets、pet（選填）
+      bounties: this.bounties.serialize(), // 選填
       x: pos.x,
       z: pos.z,
     });
@@ -359,6 +379,35 @@ export class Game {
     this.loop.start();
   }
 
+  // ---------- 市政府懸賞 ----------
+
+  openBoard() {
+    if (this.paused) return;
+    this.paused = true;
+    this.loop.stop();
+    this.saveNow();
+    this.sfx.play('shop');
+    this.board.open();
+  }
+
+  closeBoard() {
+    if (!this.boardMenu.isOpen) return;
+    this.boardMenu.close();
+    this.paused = false;
+    this.input.keyboard.down.clear();
+    this.gunInput.clear();
+    this.loop.start();
+  }
+
+  /** 領賞：金幣＋經驗（可能升級） */
+  claimBounty(b) {
+    this.economy.add(b.gold);
+    this.sfx.play('victory');
+    this.banner.show('懸賞完成！', [`${this.bounties.title(b)}`, `+${b.gold} 金幣、+${b.xp} 經驗`]);
+    const gained = this.progression.addXp(b.xp);
+    if (gained > 0) this.onLevelUp(gained);
+  }
+
   /** 商店裡的武器說明（目前等級的傷害） */
   describeWeapon(key) {
     const d = config.weapons.types[key];
@@ -390,6 +439,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'Escape' && e.code !== 'KeyP') return;
       if (this.shopMenu?.isOpen) this.closeShop();
+      else if (this.boardMenu?.isOpen) this.closeBoard();
       else if (this.paused) this.resume();
       else this.pause();
     });
@@ -463,6 +513,7 @@ export class Game {
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
 
     this.shops.fixedUpdate(dt, this.player);
+    if (this.city.atHallDoor(this.player.position) && !this.death) this.openBoard(); // 市政府門口：懸賞公告
     // 目前所在的區（小地圖標示）；走進／走出城時顯示橫幅
     this._village = this.buildings.villageAt?.(this.player.position) ?? null;
     const cityEvent = this.city.update(this.player.position);
@@ -682,6 +733,10 @@ export class Game {
 
   onKill(monster) {
     this.pets.onKill(monster); // 寶寶附近的擊殺：助攻成長值
+    for (const b of this.bounties.onKill(monster)) {
+      this.banner.show('懸賞達成！', [this.bounties.title(b), '回市政府領賞']);
+      this.sfx.play('levelup');
+    }
     if (monster.isBoss) this.director.onBossKilled(monster);
     const gold = this.economy.goldFor(monster, this.progression.level);
     if (gold > 0) {
@@ -909,6 +964,7 @@ export class Game {
       wanted: { stars: this.wanted.stars, max: config.wanted.maxStars, seen: this.wanted.seen, flash: this.wanted.flash > 0 },
     });
     this.bossBar.update(boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null);
+    this.bountyTracker.update(this.bounties.active.map((b) => ({ title: this.bounties.title(b), progress: this.bounties.progressText(b), done: this.bounties.done(b) })));
     this.weaponBar.update({ current: this.weapons.current, ammo: this.weapons.ammo(), ownsGun: Object.keys(this.weapons.owned).length > 1 });
   }
 

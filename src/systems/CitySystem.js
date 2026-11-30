@@ -8,6 +8,7 @@ import { createSignSprite } from '../utils/signSprite.js';
  * - inside(x, z)：是否在城牆內（城內沒有魔物）
  * - guide(pos)：指引箭頭的目標：城內指向市政府，城外指向最近的城門
  * - update(pos)：回傳 'enter'／'leave'（走進城／走出城的那一刻），其他時候 null
+ * - atHallDoor(pos)：剛走到市政府門口（懸賞公告）的那一刻回傳 true；要先走出觸發區才會再觸發
  * 市政府本體由建築系統產生（不可破壞）。
  */
 export class CitySystem {
@@ -29,7 +30,9 @@ export class CitySystem {
       x: hall.x,
       z: hall.z,
       door: { x: hall.x + Math.sin(rot) * c.hallSignOffset, z: hall.z + Math.cos(rot) * c.hallSignOffset },
+      trigger: { x: hall.x + Math.sin(rot) * c.hallDoorOffset, z: hall.z + Math.cos(rot) * c.hallDoorOffset },
     };
+    this._atDoor = false;
     this.sign = createSignSprite('🏛 市政府', { width: 4.2 });
     this.sign.name = 'city-hall-sign';
     this.sign.position.set(this.hall.door.x, heightAt(hall.x, hall.z) + c.hallSignHeight, this.hall.door.z);
@@ -56,6 +59,14 @@ export class CitySystem {
       if (!best || distance < best.distance) best = { label: `${this.name}城門`, dx, dz, distance };
     }
     return best;
+  }
+
+  atHallDoor(pos) {
+    const t = this.hall.trigger;
+    const now = Math.hypot(pos.x - t.x, pos.z - t.z) < config.city.hallTriggerRadius;
+    const entered = now && !this._atDoor;
+    this._atDoor = now;
+    return entered;
   }
 
   /** 走進城／走出城的那一刻回傳 'enter'／'leave'（第一次呼叫只記錄狀態） */

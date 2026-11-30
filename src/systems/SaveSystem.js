@@ -61,6 +61,7 @@ export function loadProgress() {
     downed,
     weapons,
     pets,
+    bounties: d.bounties && typeof d.bounties === 'object' ? d.bounties : null, // 選填：懸賞（BountySystem.restore 會逐張驗證）
     pet: typeof d.pet === 'string' && pets[d.pet] !== undefined ? d.pet : null,
     weapon: typeof d.weapon === 'string' ? d.weapon : 'sword',
     level: Math.min(Math.max(Math.floor(d.level), 1), config.progression.maxLevel),

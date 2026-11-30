@@ -945,3 +945,67 @@ body {
   flex-direction: column;
   gap: 4px;
 }
+
+/* ---------- 懸賞任務（6e） ---------- */
+.bounty-tracker {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(max(8px, env(safe-area-inset-top)) + 64px); /* FPS 顯示的下方 */
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(240px, 40vw);
+  pointer-events: none;
+  z-index: 10;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.bounty-tracker.visible {
+  display: flex;
+}
+
+.bounty-row {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(30, 24, 16, 0.6);
+  border-left: 3px solid #e8b65c;
+  color: #f6ecd2;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.bounty-row b {
+  font-size: 12px;
+}
+
+.bounty-row span {
+  color: #ffe08a;
+}
+
+/* 懸賞公告的「放棄」：次要按鈕 */
+.shop-buy.abandon {
+  background: #e4d9c6;
+  border-color: #b8ab96;
+  color: #6b5a44;
+  box-shadow: none;
+}
+
+.bounty-row.done {
+  border-left-color: #7fe08a;
+  box-shadow: 0 0 8px rgba(127, 224, 138, 0.6);
+}
+
+.bounty-row.done span {
+  color: #9ff0a8;
+  font-weight: 700;
+}
+
+/* 手機：HUD 在左上，清單放在 HUD 下方 */
+@media (max-width: 640px) {
+  .bounty-tracker {
+    top: calc(max(8px, env(safe-area-inset-top)) + 122px);
+    max-width: 46vw;
+  }
+}
