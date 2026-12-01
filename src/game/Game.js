@@ -517,8 +517,17 @@ export class Game {
       this.walls.resolve(m.position, m.prevPosition, config.monster.radius * m.size, 'monster'); // 怪物只能從缺口進出
     }
     this.director.handleEvents(events);
-    this.projectiles.fixedUpdate(dt, [this.player, ...this.companions.alive], (target, damage, from) =>
-      this.director.hurt(target, damage, from.x, from.z),
+    // 弓手的箭：打玩家、同伴、市民、警察；警察的飛刀：打魔物（通緝中也打玩家）
+    this.projectiles.fixedUpdate(
+      dt,
+      (team) =>
+        team === 'monster'
+          ? [this.player, ...this.companions.alive, ...this.townsfolk.people]
+          : [...(this.wanted.active ? [this.player] : []), ...this.spawner.monsters.filter((m) => m.alive && !m.rising && !m.robot)],
+      (target, damage, from, team) => {
+        if (team === 'police' && this.spawner.monsters.includes(target)) this.policeHitMonster(target, from);
+        else if (damage > 0) this.director.hurt(target, damage, from.x, from.z); // 丟向魔物的飛刀（0 傷害）飛過頭不會打傷你
+      },
     );
     this.director.fixedUpdate(dt);
     this._updateTownsfolk(dt);
@@ -567,9 +576,14 @@ export class Game {
     t.wallBlocks = (ax, az, bx, bz, who) => this.walls.blocks(ax, az, bx, bz, who);
     t.hurtPlayer = (damage, x, z) => this.director.hurt(this.player, damage, x, z);
     t.shoot = (from, to, damage) => {
-      this.projectiles.fire(from, to, damage);
+      this.projectiles.fire(from, to, damage, 'police'); // 飛刀：打得到魔物
       this.sfx.play('bow');
     };
+    // 魔物與市民／警察互打
+    t.monsters = () => this.spawner.monsters;
+    t.hitMonster = (m, from) => this.policeHitMonster(m, from);
+    t.wallBlocksAttack = (ax, az, bx, bz) => this.walls.blocks(ax, az, bx, bz, 'attack');
+    this.spawner.townsfolkTargets = () => t.people;
     this.townsfolk = t;
     this.combat.townsfolk = t;
     this.combat.onTownsfolkHit = (person, killed) => this.onTownsfolkHit(person, killed);
@@ -762,6 +776,33 @@ export class Game {
     this.cameraFollow.addTrauma(0.15);
   }
 
+  /** 警察打魔物：傷害 = 你的斬擊傷害 × brawl.policeDamageRatio；打倒的不給你經驗金幣 */
+  policeHitMonster(monster, from) {
+    if (!monster.alive || monster.robot) return;
+    const dmg = this.progression.slashStats().damage * config.brawl.policeDamageRatio;
+    const n = new THREE.Vector3(Math.random() - 0.5, 0.8, Math.random() - 0.5).normalize();
+    this.combat.damageMonster(monster, dmg, from, n, { reward: false });
+  }
+
+  /**
+   * 魔物打市民、警察（EncounterDirector.hurt 分派過來）：傷害依魔物強度；倒下播倒地動作（不算你的犯罪、不掉金幣）。
+   * 沒倒下的市民逃跑
+   */
+  hurtTownsfolk(person, fromX, fromZ) {
+    if (!person.alive) return false;
+    const dmg = this.progression.difficulty().monsterHp * config.brawl.monsterHitFactor;
+    const killed = person.hit(dmg, fromX, fromZ);
+    if (killed) {
+      const dx = person.position.x - fromX;
+      const dz = person.position.z - fromZ;
+      const len = Math.hypot(dx, dz) || 1;
+      this.townsfolk.remove(person);
+      this.knockdowns.add(person.mesh, new THREE.Vector3((dx / len) * 5, 0, (dz / len) * 5), person.anim?.entry.clips.get(config.characterModels.clips.death) ?? null);
+    }
+    if (this.townsfolk.panic(person.position.x, person.position.z) > 0 || killed) this.sfx.play('scream');
+    return true;
+  }
+
   /** 砍到市民或警察：通緝、附近的市民逃跑 */
   onTownsfolkHit(person, killed) {
     const kind = person.role === 'police' ? (killed ? 'killPolice' : 'hitPolice') : killed ? 'killCitizen' : 'hitCitizen';
@@ -882,6 +923,7 @@ export class Game {
   }
 
   onKill(monster) {
+    if (monster.noReward) return; // 警察打倒的：不給經驗、金幣、懸賞、寶寶成長
     // 訓練場的機器人：只計數，沒有經驗、金幣、懸賞、寶寶成長
     if (monster.robot) return this.training.onRobotKilled();
     this.pets.onKill(monster); // 寶寶附近的擊殺：助攻成長值

@@ -102,6 +102,7 @@ export class Monster {
     this.def = def ?? (type === 'boss' ? config.boss : config.enemies[type]);
     this.elite = elite && !this.isBoss;
     this.robot = robot; // 訓練場的機器人：不會傷人、沒有經驗金幣
+    this.noReward = false; // 被警察打倒：不給玩家經驗金幣（物件池重用時要重設）
     const entry = this.models?.get(type);
     if (entry) {
       if (!this.anim || this.anim.type !== type) {

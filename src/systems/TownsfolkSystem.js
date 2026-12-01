@@ -42,6 +42,10 @@ export class TownsfolkSystem {
     this.wallBlocks = () => false;
     this.hurtPlayer = () => {};
     this.shoot = () => {};
+    // 魔物與市民／警察互打（Game 注入）
+    this.monsters = () => [];
+    this.hitMonster = () => {};
+    this.wallBlocksAttack = () => false;
 
     // 城牆內的街道點（市民的路線、生成點）
     const margin = 6;
@@ -232,12 +236,23 @@ export class TownsfolkSystem {
         continue;
       }
       let face = null;
+      // 附近的魔物：警察去打、市民逃跑
+      const foe = this._nearestMonster(p, p.role === 'police' ? config.brawl.policeAggroRange : config.brawl.citizenFleeRange);
       if (p.role === 'police' && p.state === 'chase') {
         if (!this.wanted.active || player.dead) this._startPatrol(p);
+        else if (foe && foe.d < d * config.brawl.policePreferFactor) face = this._fightMonster(dt, p, foe.m, foe.d);
         else face = this._chase(dt, p, player, d);
         if (p.state === 'chase' && d < tc.police.sightRange && this._canSee(p, player)) seen = true;
+      } else if (p.role === 'police' && foe) {
+        face = this._fightMonster(dt, p, foe.m, foe.d); // 巡邏中的警察也會打魔物
+      } else if (p.role === 'citizen' && foe && p.state !== 'flee') {
+        p.state = 'flee';
+        p.stateTimer = tc.citizens.fleeTime;
+        p.fleeFrom.copy(foe.m.position);
       }
-      if (p.state === 'walk') this._walk(dt, p);
+      if (face) {
+        // 已經在打魔物，這一步不再走路
+      } else if (p.state === 'walk') this._walk(dt, p);
       else if (p.state === 'idle') {
         p.stop(dt);
         if (p.stateTimer <= 0) p.state = 'walk';
@@ -255,6 +270,46 @@ export class TownsfolkSystem {
       p.endStep(dt, face);
     }
     return seen;
+  }
+
+  /** 離這個人最近、range 內、沒隔著河或城牆的魔物（不含從地面升起中的、訓練場機器人）：{ m, d } 或 null */
+  _nearestMonster(p, range) {
+    let best = null;
+    for (const m of this.monsters()) {
+      if (!m.alive || m.rising || m.robot) continue;
+      const d = Math.hypot(m.position.x - p.position.x, m.position.z - p.position.z);
+      if (d >= range || (best && d >= best.d)) continue;
+      if (crossesWater(p.position.x, p.position.z, m.position.x, m.position.z)) continue;
+      if (this.wallBlocksAttack(p.position.x, p.position.z, m.position.x, m.position.z)) continue;
+      best = { m, d };
+    }
+    return best;
+  }
+
+  /** 警察打魔物：近戰衝上去砍，飛刀警察保持距離丟飛刀。回傳要面向的位置 */
+  _fightMonster(dt, p, m, d) {
+    const pc = config.townsfolk.police;
+    const mp = m.position;
+    const reach = pc.attackRange + m.size * 0.4;
+    if (p.ranged) {
+      if (d > pc.rangedRange * 0.85) p.moveToward(dt, mp.x, mp.z, p.speed, 0);
+      else if (d < pc.rangedMinRange) p.moveDir(dt, p.position.x - mp.x, p.position.z - mp.z, p.speed * 0.7);
+      else p.stop(dt);
+      if (d <= pc.rangedRange && p.cooldown <= 0) {
+        p.cooldown = pc.rangedCooldown * rand(0.85, 1.15);
+        p.triggerAttack();
+        _from.set(p.position.x, p.position.y + 1.5, p.position.z);
+        this.shoot(_from, _to.set(mp.x, mp.y + 1 * m.size, mp.z), 0);
+      }
+    } else {
+      p.moveToward(dt, mp.x, mp.z, p.speed, reach * 0.8);
+      if (d <= reach && p.cooldown <= 0) {
+        p.cooldown = pc.attackCooldown;
+        p.triggerAttack();
+        this.hitMonster(m, p.position);
+      }
+    }
+    return mp;
   }
 
   _canSee(p, player) {

@@ -28,14 +28,18 @@ export class Projectiles {
     scene.add(this.mesh);
   }
 
-  /** 從 from 射向 target（目標的胸口高度） */
-  fire(from, target, damage) {
+  /**
+   * 從 from 射向 target（目標的胸口高度）
+   * @param {'monster'|'police'} [team] 弓手的箭（打玩家、同伴、市民、警察）或警察的飛刀（打魔物，通緝中也打玩家）
+   */
+  fire(from, target, damage, team = 'monster') {
     const p = config.projectile;
     const it = this.items.find((x) => !x.alive);
     if (!it) return;
     it.alive = true;
     it.age = 0;
     it.damage = damage;
+    it.team = team;
     it.pos.copy(from);
     it.prev.copy(from);
     it.vel.copy(target).sub(from).normalize().multiplyScalar(p.speed);
@@ -53,10 +57,11 @@ export class Projectiles {
 
   /**
    * @param {number} dt
-   * @param {{position: THREE.Vector3}[]} targets 可以被箭打中的對象（玩家與還站著的同伴）
-   * @param {(target: object, damage:number, from:THREE.Vector3) => void} onHit
+   * @param {(team: string) => {position: THREE.Vector3}[]} targetsFor 某一方的飛行物可以打中的對象
+   * @param {(target: object, damage:number, from:THREE.Vector3, team:string) => void} onHit
    */
-  fixedUpdate(dt, targets, onHit) {
+  fixedUpdate(dt, targetsFor, onHit) {
+    const lists = { monster: targetsFor('monster'), police: targetsFor('police') };
     const p = config.projectile;
     for (const it of this.items) {
       if (!it.alive) continue;
@@ -68,13 +73,13 @@ export class Projectiles {
         it.alive = false;
         continue;
       }
-      for (const target of targets) {
+      for (const target of lists[it.team]) {
         const dx = it.pos.x - target.position.x;
         const dz = it.pos.z - target.position.z;
         const dy = it.pos.y - target.position.y;
         if (dx * dx + dz * dz < p.hitRadius * p.hitRadius && dy > 0 && dy < 2) {
           it.alive = false;
-          onHit(target, it.damage, it.pos.clone().sub(it.vel));
+          onHit(target, it.damage, it.pos.clone().sub(it.vel), it.team);
           break;
         }
       }

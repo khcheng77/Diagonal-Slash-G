@@ -282,7 +282,7 @@ export class CombatSystem {
       else this.slices.slice(monster.mesh, plane, monster.velocity, monster.material.color);
     }
     this.spawner.remove(monster);
-    if (!monster.robot) this.kills++; // 訓練場的機器人不算擊殺數
+    if (!monster.robot && !monster.noReward) this.kills++; // 訓練場的機器人、警察打倒的不算擊殺數
     this.onKill?.(monster);
   }
 
@@ -300,9 +300,10 @@ export class CombatSystem {
    * @param {THREE.Vector3} cutNormal 切割平面法線（單位向量）
    * @returns {boolean} 是否殺死
    */
-  damageMonster(monster, damage, from, cutNormal) {
+  damageMonster(monster, damage, from, cutNormal, { reward = true } = {}) {
     if (!monster.alive) return false;
     const killed = monster.hit(damage, from.x, from.z);
+    if (killed && !reward) monster.noReward = true; // 警察打倒的：不給你經驗、金幣，不算擊殺
     if (monster.townsfolk) this.onTownsfolkHit?.(monster, killed); // 槍打到市民、警察也算犯罪
     if (killed) {
       monster.mesh.updateMatrixWorld(true);

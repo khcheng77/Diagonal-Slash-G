@@ -313,16 +313,31 @@ export class MonsterSpawner {
     return events;
   }
 
-  /** 預設打玩家；有同伴明顯比玩家近時改打同伴 */
+  /**
+   * 預設打玩家；有同伴明顯比玩家近時改打同伴；附近的市民、警察比玩家近時改打他們（townsfolkTargets 由 Game 注入）。
+   * 訓練場的機器人只打玩家這一側（它們的攻擊本來就沒效果）
+   */
   _chooseTarget(monster, player, allies) {
     const p = monster.position;
     let target = player;
-    let best = Math.hypot(player.position.x - p.x, player.position.z - p.z) * config.monster.targetCompanionFactor;
+    const toPlayer = Math.hypot(player.position.x - p.x, player.position.z - p.z);
+    let best = toPlayer * config.monster.targetCompanionFactor;
     for (const a of allies) {
       const d = Math.hypot(a.position.x - p.x, a.position.z - p.z);
       if (d < best) {
         best = d;
         target = a;
+      }
+    }
+    if (monster.robot) return target;
+    const b = config.brawl;
+    best = Math.min(best, toPlayer * b.monsterTargetFactor, b.monsterTargetRange);
+    for (const t of this.townsfolkTargets?.() ?? []) {
+      if (!t.alive) continue;
+      const d = Math.hypot(t.position.x - p.x, t.position.z - p.z);
+      if (d < best) {
+        best = d;
+        target = t;
       }
     }
     return target;
