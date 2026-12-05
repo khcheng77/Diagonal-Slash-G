@@ -753,9 +753,8 @@ export class Game {
       this.combat.killOutright(m);
       monsters++;
     }
-    // 沒逃出去的人：被炸飛倒地。和槍、火箭筒一樣算犯罪（打倒市民、警察會被通緝）
+    // 沒逃出去的人：被炸飛倒地。核彈不算犯罪（不會被通緝）
     let people = 0;
-    let starsUp = false;
     for (const t of [...this.townsfolk.people]) {
       if (!inside(t.position)) continue;
       const dx = t.position.x - x;
@@ -763,11 +762,9 @@ export class Game {
       const len = Math.hypot(dx, dz) || 1;
       this.knockdowns.add(t.mesh, new THREE.Vector3((dx / len) * n.blastLaunch, 0, (dz / len) * n.blastLaunch), t.anim?.entry.clips.get(config.characterModels.clips.death) ?? null);
       this.townsfolk.remove(t);
-      if (this.wanted.crime(t.role === 'police' ? 'killPolice' : 'killCitizen')) starsUp = true;
       people++;
     }
     this.townsfolk.clearEvacuation();
-    if (starsUp) this.sfx.play('whistle');
     for (const c of [...this.vehicles.cars]) if (c !== this.vehicles.driving && !c.playerOwned && inside(c.position)) this.vehicles.remove(c);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
