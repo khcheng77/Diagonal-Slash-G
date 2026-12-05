@@ -12,6 +12,33 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- 啟動或執行時出錯：把錯誤訊息顯示在畫面上（手機上看不到 console）。用一般 script，模組語法不支援時也會執行 -->
+    <script>
+      (function () {
+        var shown = 0;
+        function show(msg) {
+          if (shown++ > 2) return;
+          var box = document.getElementById('fatal-error');
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'fatal-error';
+            box.style.cssText =
+              'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;padding:10px 12px;border-radius:10px;' +
+              'background:rgba(120,10,10,.92);color:#fff;font:13px/1.4 system-ui,sans-serif;white-space:pre-wrap;word-break:break-all;';
+            box.textContent = '發生錯誤（請截圖回報）：\n';
+            document.body.appendChild(box);
+          }
+          box.textContent += String(msg).slice(0, 400) + '\n';
+        }
+        window.addEventListener('error', function (e) {
+          show((e.message || e) + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          show(r && r.stack ? r.stack.split('\n').slice(0, 3).join('\n') : r);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

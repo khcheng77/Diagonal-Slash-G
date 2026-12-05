@@ -1586,6 +1586,9 @@ export const config = {
       hysteresis: 10, // 切換的緩衝，避免在邊界來回切換
       maxDistance: 380, // 超過這個距離連投影圖都不畫（鏡頭的 far 是 400）
       resolution: 1024, // 投影圖寬度（px），高度依村莊比例
+      maxHeight: 1024,
+      mobileResolution: 512, // 手機（觸控螢幕）：記憶體有限，iOS 超過上限會整頁重新載入
+      mobileMaxHeight: 512,
       hazeNear: 0.25, // 投影圖混入天空色的比例：fullDetailDistance 時
       hazeFar: 0.8, // maxDistance 時（越遠越淡，像遠山）
     },

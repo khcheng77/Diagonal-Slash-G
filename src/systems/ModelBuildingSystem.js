@@ -7,6 +7,11 @@ import { addCameraFade } from '../utils/cameraFade.js';
 const _up = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
+const _origin2 = new THREE.Vector2(0, 0);
+/** BufferAttribute.onUpload：上傳到 GPU 後丟掉 CPU 那份資料 */
+function releaseArray() {
+  this.array = null;
+}
 
 /**
  * 模型建築（Quaternius Medieval Village MegaKit）：
@@ -66,7 +71,7 @@ export class ModelBuildingSystem {
   // ---------- 建立 ----------
 
   _newCluster(name, x, z, radius) {
-    const c = { name, x, z, radius, groups: [], intactMeshes: [], full: true, dirty: false, impostor: null, target: null };
+    const c = { name, x, z, radius, groups: [], intactMeshes: [], full: true, dirty: false, impostor: null, texture: null };
     this.clusters.push(c);
     return c;
   }
@@ -99,7 +104,7 @@ export class ModelBuildingSystem {
       const template = villageTemplates[place.type];
       if (!template) throw new Error(`未知的建築類型：${place.type}`);
       const buildingRot = THREE.MathUtils.degToRad(place.rot ?? 0);
-      const geosByMat = new Map();
+      const parts = []; // 共用零件幾何體＋世界變換（合併後的幾何體需要時才產生，見 _geometriesOf）
       const colliders = [];
       for (const it of template()) {
         const piece = this.assets.pieces.get(it.piece);
@@ -109,12 +114,7 @@ export class ModelBuildingSystem {
           .premultiply(new THREE.Matrix4().makeTranslation(place.x, 0, place.z))
           .multiply(new THREE.Matrix4().makeTranslation(it.x, it.y, it.z))
           .multiply(new THREE.Matrix4().makeRotationY(it.rot));
-        for (const part of piece.parts) {
-          const g = part.geometry.clone().applyMatrix4(_m);
-          const list = geosByMat.get(part.material) ?? [];
-          list.push(g);
-          geosByMat.set(part.material, list);
-        }
+        for (const part of piece.parts) parts.push({ geometry: part.geometry, material: part.material, matrix: _m.clone() });
         // 碰撞體：零件包圍盒（旋轉都是 90° 的倍數，轉換後仍是軸對齊的方塊）
         const box = piece.box.clone().applyMatrix4(_m);
         const center = box.getCenter(new THREE.Vector3());
@@ -122,14 +122,14 @@ export class ModelBuildingSystem {
         half.max(_v.setScalar(v.minColliderHalf));
         colliders.push({ center, half, collider: null });
       }
-      const geometries = new Map();
-      for (const [mat, list] of geosByMat) geometries.set(mat, mergeSimple(list));
 
       const group = {
         type: place.type,
         cluster: place.cluster,
         indestructible: !!place.indestructible, // 商店小屋：不能被斬斷
-        geometries, // 材質 → 世界座標合併幾何體（不論被切幾次都共用）
+        parts,
+        _geometries: null, // 材質 → 世界座標合併幾何體（需要時才產生；被切過的建築一直留著）
+        everCut: false,
         colliders,
         planes: [], // 保留這些平面的正側
         cuts: 0,
@@ -153,6 +153,27 @@ export class ModelBuildingSystem {
     }
   }
 
+  /**
+   * 一棟建築依材質合併的世界座標幾何體（材質 → 幾何體）。從共用零件產生、快取起來；
+   * 沒被切過的建築在聚落合併完後會丟掉快取（每棟都留一份太佔記憶體，iOS 會整頁重新載入）
+   */
+  _geometriesOf(group) {
+    if (group._geometries) return group._geometries;
+    const byMat = new Map();
+    for (const p of group.parts) {
+      const list = byMat.get(p.material) ?? [];
+      list.push(p.geometry.clone().applyMatrix4(p.matrix));
+      byMat.set(p.material, list);
+    }
+    const out = new Map();
+    for (const [mat, list] of byMat) {
+      out.set(mat, mergeSimple(list));
+      list.forEach((g) => g.dispose());
+    }
+    group._geometries = out;
+    return out;
+  }
+
   /** 聚落裡完整的建築依材質合併成共用 mesh；有建築被切開時重建（不含該棟） */
   _rebuildIntact(cluster) {
     for (const m of cluster.intactMeshes) {
@@ -163,7 +184,7 @@ export class ModelBuildingSystem {
     const byMat = new Map();
     for (const g of cluster.groups) {
       if (!g.intact) continue;
-      for (const [mat, geo] of g.geometries) {
+      for (const [mat, geo] of this._geometriesOf(g)) {
         const list = byMat.get(mat) ?? [];
         list.push(geo);
         byMat.set(mat, list);
@@ -174,7 +195,11 @@ export class ModelBuildingSystem {
         addCameraFade(mat, 'village');
         mat.userData.fadeAdded = true;
       }
-      const mesh = new THREE.Mesh(mergeSimple(list), mat);
+      const merged = mergeSimple(list);
+      merged.computeBoundingSphere(); // 視錐剔除要用；之後 CPU 那份資料會丟掉
+      // 手機記憶體：合併後的頂點資料上傳到 GPU 後就丟掉 CPU 那份（每棟自己的幾何體還在，切開、重建用那份）
+      for (const attr of Object.values(merged.attributes)) attr.onUpload(releaseArray);
+      const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = mat.userData.castShadow;
       mesh.receiveShadow = true;
       mesh.name = `village-${mat.name}`;
@@ -182,6 +207,8 @@ export class ModelBuildingSystem {
       this.scene.add(mesh);
       cluster.intactMeshes.push(mesh);
     }
+    // 手機記憶體：沒被切過的建築，合併完就把自己的那份幾何體丟掉（需要時再從零件產生）
+    for (const g of cluster.groups) if (!g.everCut) g._geometries = null;
   }
 
   // ---------- 遠景投影（impostor） ----------
@@ -190,6 +217,21 @@ export class ModelBuildingSystem {
   createImpostors(renderer) {
     this.renderer = renderer;
     for (const c of this.clusters) this._capture(c);
+    this._releaseCaptureTarget();
+  }
+
+  /** 拍投影圖用的暫存畫布（有深度、不反鋸齒）：拍完只把顏色複製到小貼圖，畫布本身用完就丟 */
+  _captureTargetFor(w, h) {
+    if (!this._captureTarget) {
+      this._captureTarget = new THREE.WebGLRenderTarget(w, h);
+      this._captureTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    } else this._captureTarget.setSize(w, h);
+    return this._captureTarget;
+  }
+
+  _releaseCaptureTarget() {
+    this._captureTarget?.dispose();
+    this._captureTarget = null;
   }
 
   /**
@@ -233,11 +275,11 @@ export class ModelBuildingSystem {
     Object.assign(cam, { left: minX, right: maxX, top: maxY, bottom: minY });
     cam.updateProjectionMatrix();
 
-    const pxW = lod.resolution;
-    const pxH = Math.min(2048, Math.max(64, Math.round((pxW * h) / w)));
-    cluster.target?.dispose();
-    const target = new THREE.WebGLRenderTarget(pxW, pxH, { samples: 4 });
-    target.texture.colorSpace = THREE.SRGBColorSpace;
+    // 手機（觸控螢幕）用比較小的投影圖：記憶體有限（iOS 超過上限會整頁重新載入）
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const pxW = coarse ? lod.mobileResolution : lod.resolution;
+    const pxH = Math.min(coarse ? lod.mobileMaxHeight : lod.maxHeight, Math.max(64, Math.round((pxW * h) / w)));
+    const target = this._captureTargetFor(pxW, pxH);
     const prevTarget = renderer.getRenderTarget();
     const prevColor = renderer.getClearColor(new THREE.Color());
     const prevAlpha = renderer.getClearAlpha();
@@ -245,9 +287,14 @@ export class ModelBuildingSystem {
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(temp, cam);
+    // 只留顏色：複製到一張貼圖（不帶深度緩衝），暫存畫布之後丟掉
+    const texture = new THREE.FramebufferTexture(pxW, pxH);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    renderer.copyFramebufferToTexture(texture, _origin2);
     renderer.setRenderTarget(prevTarget);
     renderer.setClearColor(prevColor, prevAlpha);
-    cluster.target = target;
+    cluster.texture?.dispose();
+    cluster.texture = texture;
 
     // 投影平面：位置在村莊中心的深度，必要時往鏡頭方向挪到底邊貼地
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
@@ -277,7 +324,7 @@ export class ModelBuildingSystem {
       this.scene.add(cluster.impostor);
     }
     const imp = cluster.impostor;
-    imp.material.map = target.texture;
+    imp.material.map = texture;
     imp.material.needsUpdate = true;
     imp.position.copy(pos);
     imp.quaternion.copy(cam.quaternion);
@@ -298,7 +345,10 @@ export class ModelBuildingSystem {
     for (const c of this.clusters) {
       const d = Math.hypot(playerPos.x - c.x, playerPos.z - c.z);
       if (c.full && d > lod.fullDetailDistance + lod.hysteresis) {
-        if (c.dirty) this._capture(c); // 被切過：重拍，遠景也顯示切過的樣子
+        if (c.dirty) {
+          this._capture(c); // 被切過：重拍，遠景也顯示切過的樣子
+          this._releaseCaptureTarget();
+        }
         this._setFull(c, false);
       } else if (!c.full && d < lod.fullDetailDistance - lod.hysteresis) {
         this._setFull(c, true);
@@ -386,7 +436,7 @@ export class ModelBuildingSystem {
   _makeObject(group, planes, fading) {
     const object = new THREE.Group();
     const materials = [];
-    for (const [base, geo] of group.geometries) {
+    for (const [base, geo] of this._geometriesOf(group)) {
       const mat = this._clipMaterial(base, planes, fading);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = base.userData.castShadow;
@@ -423,6 +473,7 @@ export class ModelBuildingSystem {
     const back = [];
     for (const c of group.colliders) (plane.distanceToPoint(c.center) >= 0 ? front : back).push(c);
     if (front.length === 0 || back.length === 0) return false;
+    group.everCut = true; // 之後一直留著自己的幾何體（切開的 mesh、碎塊都用它）
 
     // 掉下來的一側：重心明顯較高的一側；差不多高時取較小的一側（以碰撞體體積加權）
     const cf = weightedCentroid(front);
