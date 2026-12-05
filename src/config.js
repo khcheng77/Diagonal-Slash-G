@@ -888,6 +888,11 @@ export const config = {
     quality: 'high', // 手機（觸控螢幕）自動用 mobileQuality
     mobileQuality: 'medium',
     trauma: 1, // 爆炸時畫面震動
+    // 人類（市民、警察）看到核彈來了就逃跑：從發射到爆炸，落點 evacuateRange 公尺內的人全部往外跑（警察也不追你了）
+    evacuateRange: 70,
+    evacuateSpeedBonus: 1, // 逃命時的速度倍率（市民用 fleeSpeed、警察用自己的速度）
+    reactionTime: [1.2, 2.4], // 先愣住、抬頭看隕石幾秒才開始跑（離中心太近的人來不及逃，靠近邊緣的逃得掉）
+    blastLaunch: 14, // 範圍內的人被炸飛的速度（公尺／秒）
   },
 
   // 魔物寶寶（6d）：在非法商店買，帶出門的那一隻會跟著你、自動打魔物（不打市民和警察，也不會受傷）。

@@ -716,6 +716,9 @@ export class Game {
     fx.group.position.set(x, heightAt(x, z), z);
     this.scene.add(fx.group);
     this.nukes.push({ fx, x, z, radius, t: 0, detonated: false });
+    // 人類看到核彈來了：落點附近的市民、警察往外逃
+    this.townsfolk.evacuate(x, z, n.evacuateRange);
+    this.sfx.play('scream');
     this.banner.show('☢️ 核彈來了！', ['落點附近的東西都會被炸平'], 'red');
     return true;
   }
@@ -750,7 +753,21 @@ export class Game {
       this.combat.killOutright(m);
       monsters++;
     }
-    for (const t of [...this.townsfolk.people]) if (inside(t.position)) this.townsfolk.remove(t);
+    // 沒逃出去的人：被炸飛倒地。和槍、火箭筒一樣算犯罪（打倒市民、警察會被通緝）
+    let people = 0;
+    let starsUp = false;
+    for (const t of [...this.townsfolk.people]) {
+      if (!inside(t.position)) continue;
+      const dx = t.position.x - x;
+      const dz = t.position.z - z;
+      const len = Math.hypot(dx, dz) || 1;
+      this.knockdowns.add(t.mesh, new THREE.Vector3((dx / len) * n.blastLaunch, 0, (dz / len) * n.blastLaunch), t.anim?.entry.clips.get(config.characterModels.clips.death) ?? null);
+      this.townsfolk.remove(t);
+      if (this.wanted.crime(t.role === 'police' ? 'killPolice' : 'killCitizen')) starsUp = true;
+      people++;
+    }
+    this.townsfolk.clearEvacuation();
+    if (starsUp) this.sfx.play('whistle');
     for (const c of [...this.vehicles.cars]) if (c !== this.vehicles.driving && !c.playerOwned && inside(c.position)) this.vehicles.remove(c);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -760,7 +777,7 @@ export class Game {
     }
     this.cameraFollow.addTrauma(n.trauma);
     this.sfx.play('nuke');
-    this.banner.show('☢️ 核彈爆炸！', [`炸掉 ${houses} 棟房子、${monsters} 隻魔物`, '坑洞會一直留到重新載入頁面'], 'red');
+    this.banner.show('☢️ 核彈爆炸！', [`炸掉 ${houses} 棟房子、${monsters} 隻魔物、${people} 個人`, '坑洞會一直留到重新載入頁面'], 'red');
   }
 
   /** 訓練場：走進去開始、走出去結束 */

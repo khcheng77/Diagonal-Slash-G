@@ -188,6 +188,47 @@ export class TownsfolkSystem {
 
   // ---------- 行為 ----------
 
+  /** 核彈發射：落點 range 內的人（市民、警察）開始往外逃，直到 clearEvacuation()；之後生成的人在範圍內也會逃 */
+  evacuate(x, z, range) {
+    this._evacuation = { x, z, range };
+  }
+
+  clearEvacuation() {
+    this._evacuation = null;
+    for (const p of this.people) {
+      if (!p.evacuating) continue;
+      p.evacuating = false;
+      // 驚魂未定：市民再逃一下，警察回去追你或巡邏
+      if (p.role === 'citizen') {
+        p.state = 'flee';
+        p.stateTimer = config.townsfolk.citizens.fleeTime;
+      } else p.state = this.wanted.active ? 'chase' : 'walk';
+      p.route = null;
+    }
+  }
+
+  /** 逃離核彈落點；不在範圍內回傳 false（照平常行動） */
+  _evacuate(dt, p) {
+    const e = this._evacuation;
+    const dx = p.position.x - e.x;
+    const dz = p.position.z - e.z;
+    if (Math.hypot(dx, dz) > e.range && !p.evacuating) return false;
+    if (!p.evacuating) {
+      p.evacuating = true;
+      p.evacDelay = rand(...config.nuke.reactionTime);
+    }
+    // 先愣住、抬頭看隕石
+    if (p.evacDelay > 0) {
+      p.evacDelay -= dt;
+      p.stop(dt);
+      p.face(dt, e.x, e.z);
+      return true;
+    }
+    const base = p.role === 'police' ? p.speed : config.townsfolk.citizens.fleeSpeed;
+    p.moveDir(dt, dx || 1, dz, base * config.nuke.evacuateSpeedBonus);
+    return true;
+  }
+
   /** 附近有人行兇或開槍：範圍內的市民逃跑；回傳新嚇到幾位 */
   panic(x, z, radius = config.townsfolk.citizens.panicRadius) {
     const c = config.townsfolk.citizens;
@@ -236,6 +277,12 @@ export class TownsfolkSystem {
         continue;
       }
       let face = null;
+      // 核彈來了：不管在做什麼，先逃命（evacuate）
+      if (this._evacuation && this._evacuate(dt, p)) {
+        this.resolve(p);
+        p.endStep(dt, null);
+        continue;
+      }
       // 附近的魔物：警察去打、市民逃跑
       const foe = this._nearestMonster(p, p.role === 'police' ? config.brawl.policeAggroRange : config.brawl.citizenFleeRange);
       if (p.role === 'police' && p.state === 'chase') {
