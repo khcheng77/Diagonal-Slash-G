@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { config } from '../config.js';
 import { terrainHeight, terrainNormalAt, normalAt, flatMask, forestAt } from '../game/terrain.js';
 import { smoothstep } from '../game/baseTerrain.js';
+import { scorchAt, inCrater } from '../game/craters.js';
 import { riverAt, roadDistance, bridgeDeckAt } from '../game/waterways.js';
 import { hash2, mulberry32 } from '../utils/noise.js';
 import { addCameraFade } from '../utils/cameraFade.js';
@@ -39,6 +40,7 @@ export class ChunkManager {
     this.colors.riverBed = new THREE.Color(rc.bedColor);
     this.colors.riverBank = new THREE.Color(rc.bankColor);
     this.colors.cityGround = new THREE.Color(config.city.groundColor);
+    this.colors.scorched = new THREE.Color(config.nuke.groundColor);
 
     const maxLoaded = (2 * t.unloadRadius + 1) ** 2;
     const sc = config.scatter;
@@ -143,6 +145,9 @@ export class ChunkManager {
       _g.copy(c.cityGround).offsetHSL(0, 0, (hash2(Math.round(x), Math.round(z)) / 4294967296 - 0.5) * city.groundJitter);
       _c.lerp(_g, inCity * city.groundBlend);
     }
+    // 核彈坑：燒焦的地面
+    const scorch = scorchAt(x, z);
+    if (scorch > 0) _c.lerp(c.scorched, scorch * config.nuke.groundBlend);
     // 河床（水面下）與河岸：泥沙色
     const r = riverAt(x, z);
     if (r) {
@@ -176,6 +181,7 @@ export class ChunkManager {
         const margin = sc.clearMargin;
         const clear = config.terrain.flatZones.some((f) => Math.hypot(x - f.x, z - f.z) < f.radius + margin);
         if (clear || flatMask(x, z) < 0.05) continue;
+        if (inCrater(x, z, radius * scale)) continue; // 核彈坑裡不長東西
         if (needForest && forestAt(x, z) < sc.forestThreshold) continue;
         // 河道、河岸、道路、橋上不放
         if (this._onWaterway(x, z, radius * scale)) continue;
@@ -262,6 +268,24 @@ export class ChunkManager {
     this.cutTrees.add(item.id);
     this._rebuildInstances(); // 立刻更新，避免同一幀同時看到原樹與切片
     return true;
+  }
+
+  /**
+   * 核彈坑：重建圓圈範圍內已載入的區塊（地形網格照新的高度、坑裡的樹與石頭不再產生）。
+   * 還沒載入的區塊之後產生時本來就會照坑的形狀。
+   */
+  rebuildArea(x, z, r) {
+    const size = config.terrain.chunkSize;
+    for (const [key, chunk] of [...this.chunks]) {
+      const nx = Math.max(chunk.cx * size, Math.min(x, (chunk.cx + 1) * size));
+      const nz = Math.max(chunk.cz * size, Math.min(z, (chunk.cz + 1) * size));
+      if (Math.hypot(nx - x, nz - z) > r) continue;
+      this.scene.remove(chunk.mesh);
+      chunk.mesh.geometry.dispose();
+      this.chunks.delete(key);
+      this._build(chunk.cx, chunk.cz);
+    }
+    this._rebuildInstances();
   }
 
   /** 把所有已載入區塊的植被寫成連續的實例清單 */

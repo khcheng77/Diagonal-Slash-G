@@ -22,6 +22,7 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
  */
 export class WaterwaySystem {
   constructor(scene) {
+    this.scene = scene;
     this.water = this._createWater();
     this.roads = this._createRoads();
     this.bridges = this._createBridges();
@@ -166,6 +167,16 @@ export class WaterwaySystem {
     mesh.receiveShadow = true;
     mesh.name = 'roads';
     return mesh;
+  }
+
+  /** 核彈坑：地形變了，道路重新貼地（橋維持原樣） */
+  rebuildRoads() {
+    if (this.roads) {
+      this.scene.remove(this.roads);
+      this.roads.geometry.dispose();
+    }
+    this.roads = this._createRoads();
+    this.scene.add(this.roads);
   }
 
   _createBridges() {

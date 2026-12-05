@@ -88,6 +88,8 @@ export class IllegalShop {
         if (!owned) {
           const p = this.price(d.price, key);
           buttons.push({ action: 'buy', label: `購買<br>${coin(p)}`, disabled: gold < p });
+        } else if (d.unlimited) {
+          buttons.push({ action: 'none', label: '無限使用', disabled: true });
         } else {
           const p = this.price(d.ammoPrice, `${key}-ammo`);
           buttons.push({ action: 'ammo', label: `子彈 +${d.ammoPack}<br>${coin(p)}`, disabled: gold < p });
@@ -96,7 +98,7 @@ export class IllegalShop {
           id: key,
           icon: d.icon,
           name: d.name,
-          badge: `<span class="shop-level">${owned ? `持有・${this.weapons.ammo(key)} 發` : '未持有'}</span>`,
+          badge: `<span class="shop-level">${owned ? (d.unlimited ? '持有・無限使用' : `持有・${this.weapons.ammo(key)} 發`) : '未持有'}</span>`,
           role: d.desc,
           stat: this.describeWeapon(key),
           buttons,

@@ -89,13 +89,14 @@ export class WeaponSystem {
   }
 
   ammo(key = this.current) {
+    if (this.def(key).unlimited && this.owns(key)) return Infinity; // 核彈：買了就無限使用
     return this.owned[key] ?? 0;
   }
 
   /** 買槍（附 ammo 發子彈）並切換過去；已經有了就只加子彈 */
   give(key) {
     const d = this.def(key);
-    this.owned[key] = (this.owned[key] ?? 0) + d.ammo;
+    this.owned[key] = (this.owned[key] ?? 0) + (d.ammo ?? 0);
     this.current = key;
     this.onChange?.();
   }
@@ -164,6 +165,7 @@ export class WeaponSystem {
       this.onEmpty?.(`${d.name}沒子彈了`);
       return;
     }
+    if (d.nuke) return this._fireNuke(sx, sy, d);
     this.owned[this.current]--;
     this.cooldown = d.cooldown;
     const w = config.weapons;
@@ -184,6 +186,59 @@ export class WeaponSystem {
     this.cameraFollow.addTrauma(d.rocket ? w.shotTrauma * 3 : w.shotTrauma);
     this.onShot?.(pl.x, pl.z);
     this.onChange?.();
+  }
+
+  /**
+   * 核彈：落點是點擊位置的地面（點在目標上就是目標腳下）；坑洞半徑依目前畫面在主角那一排看得到的地面寬度。
+   * onNuke（Game）回傳 false 表示上一顆還沒結束
+   */
+  _fireNuke(sx, sy, d) {
+    const n = config.nuke;
+    const pl = this.player.position;
+    this._groundPoint(sx, sy, _aim);
+    const radius = Math.min(n.maxRadius, Math.max(n.minRadius, (this._groundWidth() * n.screenFactor) / 2));
+    this.cooldown = d.cooldown;
+    if (!this.onNuke?.(_aim.x, _aim.z, radius)) {
+      this.sfx.play('empty');
+      this.onEmpty?.('上一顆核彈還沒結束');
+      return;
+    }
+    this.player.aimAt(Math.atan2(_aim.x - pl.x, _aim.z - pl.z), config.weapons.aimTime);
+    this.sfx.play(d.sound);
+  }
+
+  /** 點擊位置對到的地面（以主角腳下的高度當地面；點到天空就沿點擊方向取遠方一點） */
+  _groundPoint(sx, sy, out) {
+    const pl = this.player.position;
+    _ndc.set((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, this.camera);
+    const o = _ray.ray.origin;
+    const v = _ray.ray.direction;
+    if (v.y < -1e-4) {
+      out.copy(o).addScaledVector(v, (pl.y - o.y) / v.y);
+      const d = Math.hypot(out.x - pl.x, out.z - pl.z);
+      if (d <= config.nuke.maxRange) return out;
+    }
+    const len = Math.hypot(v.x, v.z) || 1;
+    return out.set(pl.x + (v.x / len) * config.nuke.maxRange, pl.y, pl.z + (v.z / len) * config.nuke.maxRange);
+  }
+
+  /** 畫面在主角那一排（主角的螢幕高度）看得到的地面寬度（公尺） */
+  _groundWidth() {
+    const pl = this.player.position;
+    _p.copy(pl).project(this.camera);
+    const y = pl.y;
+    const hit = (ndcX, out) => {
+      _ndc.set(ndcX, _p.y);
+      _ray.setFromCamera(_ndc, this.camera);
+      const o = _ray.ray.origin;
+      const v = _ray.ray.direction;
+      if (v.y > -1e-4) return null;
+      return out.copy(o).addScaledVector(v, (y - o.y) / v.y);
+    };
+    const a = hit(-1, _origin);
+    const b = hit(1, _n);
+    return a && b ? a.distanceTo(b) : 2 * config.nuke.minRadius;
   }
 
   /** 點擊位置的瞄準點：附近有目標就是它的中心，否則是點擊位置在胸口高度水平面上的點 */

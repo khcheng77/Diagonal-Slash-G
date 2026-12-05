@@ -223,6 +223,16 @@ export class Sfx {
 
 /** 各音效的配方 */
 const SOUNDS = {
+  // 核彈：越來越近的呼嘯聲、超大爆炸
+  nukeLaunch: (s, t) => {
+    s.tone(t, { type: 'sine', f0: 1600, f1: 300, dur: 2.4, gain: 0.08, attack: 0.3 });
+    s.hiss(t, { f0: 600, f1: 2400, q: 0.6, dur: 2.4, gain: 0.12, attack: 1.5 });
+  },
+  nuke: (s, t) => {
+    s.hiss(t, { type: 'lowpass', f0: 2200, f1: 60, dur: 3, gain: 0.8, attack: 0.01 });
+    s.tone(t, { type: 'sine', f0: 70, f1: 22, dur: 2.6, gain: 0.6 });
+    s.tone(t + 0.05, { type: 'sawtooth', f0: 110, f1: 30, dur: 1.4, gain: 0.18, filter: { type: 'lowpass', f0: 500 } });
+  },
   // 車子（7a）
   carStart: (s, t) => {
     s.tone(t, { type: 'sawtooth', f0: 50, f1: 90, dur: 0.5, gain: 0.12, filter: { type: 'lowpass', f0: 500 } });

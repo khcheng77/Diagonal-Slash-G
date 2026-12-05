@@ -40,7 +40,7 @@ export class WeaponBar {
     const def = config.weapons.types[s.current];
     this.icon.textContent = def.icon;
     this.name.textContent = def.name;
-    this.ammo.textContent = s.current === 'sword' ? '斬擊' : `${s.ammo} 發`;
+    this.ammo.textContent = s.current === 'sword' ? '斬擊' : s.ammo === Infinity ? '無限' : `${s.ammo} 發`;
     this.el.classList.toggle('empty', s.current !== 'sword' && s.ammo <= 0);
   }
 }

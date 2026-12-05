@@ -53,6 +53,9 @@ import { KnockdownEffects } from '../systems/KnockdownEffects.js';
 import { CarButton } from '../ui/CarButton.js';
 import { TrainingSystem } from '../systems/TrainingSystem.js';
 import { TrainingPanel } from '../ui/TrainingPanel.js';
+import createMeteorVFX, { DOOMSDAY_METEOR } from '../vfx/doomsdayMeteor.js';
+import { addCrater, protect } from './craters.js';
+import { heightAt } from './terrain.js';
 import { ChapelSystem } from '../systems/ChapelSystem.js';
 import { ScreenFade } from '../ui/ScreenFade.js';
 import { Minimap } from '../ui/Minimap.js';
@@ -194,6 +197,10 @@ export class Game {
     // 訓練場（7b）
     this.training = new TrainingSystem({ scene: this.scene, spawner: this.spawner, progression: this.progression });
     this.trainingPanel = new TrainingPanel(() => this.stopTraining());
+    // 核彈：公共建築周圍的地面不會被炸掉
+    for (const r of this.buildings.protectedRects?.() ?? []) protect(r);
+    this.nukes = [];
+    this.weapons.onNuke = (x, z, r) => this.launchNuke(x, z, r);
     this.respawnPoints = this._findRespawnPoints(); // 每個村莊一個醒來的地方
     this.fade = new ScreenFade();
     /** @type {{phase: 'out'|'hold'|'in', t: number, hadBoss: boolean}|null} 倒下的演出 */
@@ -420,6 +427,7 @@ export class Game {
   /** 商店裡的武器說明（目前等級的傷害） */
   describeWeapon(key) {
     const d = config.weapons.types[key];
+    if (d.nuke) return `落點周圍約 ${config.nuke.minRadius}～${config.nuke.maxRadius}m（依畫面大小，約 1.3 個畫面寬）全部炸平，留下大坑；同時只能有一顆`;
     const dmg = this.progression.gunDamage(d.damage).toFixed(1);
     const per = d.pellets > 1 ? `每顆 ${dmg} × ${d.pellets}` : `傷害 ${dmg}`;
     const blast = d.blastRadius ? `，爆炸範圍 ${d.blastRadius}m` : '';
@@ -532,6 +540,7 @@ export class Game {
     this.director.fixedUpdate(dt);
     this._updateTownsfolk(dt);
     this.weapons.fixedUpdate(dt);
+    this._updateNukes(dt);
     this._updateTraining(dt);
     this.pets.fixedUpdate(dt);
     if (this.player.hp <= 0 && !this.death) this.onPlayerDeath();
@@ -692,6 +701,66 @@ export class Game {
     };
     this.vehicles = v;
     this.carButton = new CarButton(() => this.toggleCar());
+  }
+
+  // ---------- 核彈 ----------
+
+  /** 發射：隕石特效從天而降，爆炸那一刻才炸出坑洞。同時只能有一顆（回傳 false） */
+  launchNuke(x, z, radius) {
+    if (this.nukes.length > 0) return false;
+    const n = config.nuke;
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const size = Math.min(2, Math.max(0.25, radius * n.effectSizePerRadius));
+    // 特效的動態光源關掉：場景多了光源，所有材質都要重新編譯，會卡很久
+    const fx = createMeteorVFX({ size, speed: n.speed }, { quality: coarse ? n.mobileQuality : n.quality, enableDynamicLights: false });
+    fx.group.position.set(x, heightAt(x, z), z);
+    this.scene.add(fx.group);
+    this.nukes.push({ fx, x, z, radius, t: 0, detonated: false });
+    this.banner.show('☢️ 核彈來了！', ['落點附近的東西都會被炸平'], 'red');
+    return true;
+  }
+
+  /** 每步：等到特效的爆炸時間 */
+  _updateNukes(dt) {
+    const at = DOOMSDAY_METEOR.detonation / config.nuke.speed;
+    for (const nk of this.nukes) {
+      nk.t += dt;
+      if (!nk.detonated && nk.t >= at) {
+        nk.detonated = true;
+        this._detonate(nk);
+      }
+    }
+  }
+
+  /**
+   * 爆炸：留下坑洞（地形、道路重新貼地），半徑內的魔物（含 Boss；照樣給經驗金幣）、市民與警察（不算犯罪）、
+   * 樹、石頭、房屋（公共建築除外）、別人的車全部消失。一直到重新載入都不會恢復
+   */
+  _detonate({ x, z, radius }) {
+    const n = config.nuke;
+    addCrater(x, z, radius);
+    this.chunks.rebuildArea(x, z, radius * (1 + n.rimWidth) + 2);
+    this.waterways.rebuildRoads();
+    const houses = this.buildings.destroyInRadius?.(x, z, radius) ?? 0;
+    const inside = (p) => Math.hypot(p.x - x, p.z - z) < radius;
+    let monsters = 0;
+    for (const m of [...this.spawner.monsters]) {
+      if (!m.alive || !inside(m.position)) continue;
+      this.dust.burst(m.position.x, m.position.y + 0.5, m.position.z, 0.8, 8, 1);
+      this.combat.killOutright(m);
+      monsters++;
+    }
+    for (const t of [...this.townsfolk.people]) if (inside(t.position)) this.townsfolk.remove(t);
+    for (const c of [...this.vehicles.cars]) if (c !== this.vehicles.driving && !c.playerOwned && inside(c.position)) this.vehicles.remove(c);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = x + Math.cos(a) * radius * 0.6;
+      const pz = z + Math.sin(a) * radius * 0.6;
+      this.dust.burst(px, heightAt(px, pz) + 1, pz, radius * 0.3, 30, 2);
+    }
+    this.cameraFollow.addTrauma(n.trauma);
+    this.sfx.play('nuke');
+    this.banner.show('☢️ 核彈爆炸！', [`炸掉 ${houses} 棟房子、${monsters} 隻魔物`, '坑洞會一直留到重新載入頁面'], 'red');
   }
 
   /** 訓練場：走進去開始、走出去結束 */
@@ -1108,6 +1177,14 @@ export class Game {
     this.companions.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.townsfolk.render(alpha, this.hitStop.remaining > 0 ? 0 : frameDt);
     this.weapons.render(alpha, frameDt);
+    // 核彈特效：播完就釋放
+    for (const nk of [...this.nukes]) {
+      nk.fx.update(frameDt);
+      if (nk.fx.finished) {
+        nk.fx.dispose();
+        this.nukes.splice(this.nukes.indexOf(nk), 1);
+      }
+    }
     this.vehicles.render(alpha, frameDt);
     this.knockdowns.update(this.hitStop.remaining > 0 ? 0 : frameDt);
     this.trainingPanel.update(this.training);

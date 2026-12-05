@@ -572,13 +572,58 @@ export class ModelBuildingSystem {
     this.debris.splice(i, 1);
   }
 
+  // ---------- 核彈 ----------
+
+  /** 公共建築（不可破壞）的佔地矩形：核彈坑在它們周圍保留原本的地面 */
+  protectedRects() {
+    return this.groups.filter((g) => g.indestructible && g.obstacle).map((g) => ({ ...g.obstacle }));
+  }
+
+  /**
+   * 核彈：中心在半徑內的房屋整棟消失（不可破壞的公共建築除外），一直到重新載入都不會修好。
+   * @returns {number} 炸掉幾棟
+   */
+  destroyInRadius(x, z, r) {
+    const touched = new Set();
+    for (const g of this.groups) {
+      if (g.indestructible || g.destroyed) continue;
+      let cx = 0;
+      let cz = 0;
+      for (const o of g.original) {
+        cx += o.center.x;
+        cz += o.center.z;
+      }
+      cx /= g.original.length || 1;
+      cz /= g.original.length || 1;
+      if (Math.hypot(cx - x, cz - z) > r) continue;
+      if (this.physics) for (const c of g.colliders) if (c.collider) this.physics.world.removeCollider(c.collider, false);
+      g.colliders = [];
+      g.planes = [];
+      g.intact = false;
+      g.destroyed = true;
+      if (g.object) {
+        this.scene.remove(g.object);
+        g.materials.forEach((m) => m.dispose());
+        g.object = null;
+        g.materials = [];
+      }
+      this._refreshBounds(g);
+      touched.add(g.cluster);
+    }
+    for (const c of touched) {
+      c.dirty = true; // 遠景投影圖要重拍
+      this._rebuildIntact(c);
+    }
+    return touched.size ? [...touched].reduce((n, c) => n + c.groups.filter((g) => g.destroyed).length, 0) : 0;
+  }
+
   // ---------- 自動修復 ----------
 
   /** 被切過的建築倒數修復 */
   _updateRepairs(dt) {
     if (config.building.repairTime <= 0) return;
     for (const group of this.groups) {
-      if (group.intact) continue;
+      if (group.intact || group.destroyed) continue; // 被核彈炸掉的不修
       group.repairTimer -= dt;
       if (group.repairTimer <= 0) this._repair(group);
     }

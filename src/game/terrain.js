@@ -1,18 +1,21 @@
 import { carvedHeight, bridgeDeckAt } from './waterways.js';
+import { craterOffset } from './craters.js';
 
 export { flatMask, forestAt } from './baseTerrain.js';
 
 /**
  * 地形高度函式：純函式、決定性，任何模組都可以直接查詢某點的地面高度。
  * 地形網格、角色、怪物、切片、植被都用它，不需要對網格做射線檢測。
- * - terrainHeight：地面本身（丘陵＋平地區＋河道），地形網格用
+ * - terrainHeight：地面本身（丘陵＋平地區＋河道＋核彈坑），地形網格用
  * - heightAt：可以站立的高度（在橋上時是橋面），角色、怪物等用
  */
 
-export const terrainHeight = carvedHeight;
+export function terrainHeight(x, z) {
+  return carvedHeight(x, z) + craterOffset(x, z);
+}
 
 export function heightAt(x, z) {
-  return bridgeDeckAt(x, z) ?? carvedHeight(x, z);
+  return bridgeDeckAt(x, z) ?? terrainHeight(x, z);
 }
 
 function normalOf(fn, x, z, out) {

@@ -93,6 +93,16 @@ npm run dev
 
 畫面上的小地圖（桌機左下、手機右側）畫出整座城：城牆、城門、街道、河流與每一棟房子，目前所在的區會亮起來、區名寫在上方；方塊是市政府，紅色菱形是區域魔王的巢穴（開戰中閃爍，擊敗後變成灰色的叉，重生後再變回紅色）。右上角的箭頭在城裡指向市政府、在城外指向最近的城門。
 
+## 核彈
+
+非法商店的武器分頁最後一項是**核彈**（行情價 6000，每間店價格不同）。**買一次就能無限使用**，但同時只能有一顆在空中。拿著核彈時點擊／輕觸畫面上的地面（或目標），一顆巨大的隕石會從天而降，約 4 秒後爆炸：
+
+- 爆炸範圍約 **1.3 個畫面寬**（依你的畫面大小，半徑約 12～40 公尺）
+- 範圍內的**魔物（包括 Boss）、樹、石頭、房屋、市民與警察、別人的車全部消失**；打倒的魔物照樣給經驗和金幣，不算犯罪、不收修繕費
+- 地面留下一個**燒焦的大坑**，道路也跟著陷下去
+- **公共建築留著**：教堂、冒險者公會、非法商店、市政府，坑洞在它們周圍保留原本的地面
+- 坑洞和被炸掉的東西會**一直留到重新載入頁面**（不會修好、樹不會長回來）
+
 ## 魔物 vs 市民、警察
 
 魔物和市民、警察碰到面時會互相攻擊（例如追你追出城門的警察、城牆被砍出缺口後闖進城的魔物）：魔物會改打比你更近的市民或警察（弓手的箭、Boss 的重踏也打得到他們）；**警察會攻擊附近的魔物**（追你的時候，魔物明顯比你近才會先打魔物），飛刀警察也會朝魔物丟飛刀；**市民看到魔物會逃跑**，被打到會倒下。警察打倒的魔物不給你經驗和金幣；市民被魔物打倒不算你的犯罪。
@@ -151,5 +161,6 @@ npm run dev
 
 - 建築：[Medieval Village MegaKit](https://quaternius.com/packs/medievalvillagemegakit.html) by Quaternius（CC0，免費版）。授權檔見 `public/assets/village/`。
 - 主角與同伴：[RPG Characters](https://quaternius.com/packs/rpgcharacters.html) by Quaternius（CC0）。主角＝Warrior、大劍戰士＝Warrior（鋼灰色、大劍）、盜賊＝Rogue、巫師＝Wizard、神官＝Cleric、勇者＝Monk（金色）。
+- 核彈特效：「Colossal Doomsday Meteor Impact」by 00GameDevs（MIT），`src/vfx/doomsdayMeteor.js`（保留原授權聲明；只加了傳入畫質設定與匯出時間軸）。
 - 背景音樂：〈Steel Against the Sky〉、Boss 戰〈Crown of Broken Blades〉（使用者提供）。
 - 怪物：[Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html) by Quaternius（CC0）。哥布林＝Orc、斥候＝Ninja、弓手＝Tribal、食人魔＝Yeti、Boss＝Demon；區域魔王：骷髏督軍＝Orc_Skull、霜角魔＝BlueDemon、蕈菇王＝MushroomKing。

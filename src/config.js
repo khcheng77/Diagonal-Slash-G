@@ -760,7 +760,7 @@ export const config = {
   // 槍械（6c）：在非法商店購買，子彈另外買。點擊／輕觸畫面上的目標就朝那裡開火（拖曳仍然是斬擊）。
   // 傷害 = 玩家斬擊傷害 × damage（Progression.gunDamage），所以槍跟著等級一起變強。
   weapons: {
-    order: ['sword', 'pistol', 'shotgun', 'smg', 'rocket'], // 切換順序
+    order: ['sword', 'pistol', 'shotgun', 'smg', 'rocket', 'nuke'], // 切換順序
     types: {
       sword: { name: '劍', icon: '🗡', desc: '拖曳／滑動斬擊（永遠可以用）' },
       pistol: {
@@ -830,6 +830,17 @@ export const config = {
         rocket: true,
         sound: 'rocket',
       },
+      // 核彈：點擊地面，隕石從天而降、爆炸後留下大坑（見 nuke）。買一次就能無限使用，但同時只能有一顆在空中
+      nuke: {
+        name: '核彈',
+        icon: '☢️',
+        desc: '超大範圍攻擊：範圍內的魔物、樹、石頭、房屋全部消失，留下大坑（公共建築除外）；買一次無限使用',
+        price: 6000,
+        unlimited: true,
+        cooldown: 1,
+        nuke: true,
+        sound: 'nukeLaunch',
+      },
     },
     // 點擊判定：按下到放開移動不超過 tapMaxMove px 就算點擊（否則是斬擊）。
     // 時間上限放寬：事件時間會對齊畫面更新，幀率低（城裡、手機）時一下普通的點擊會被量成 0.3～0.5 秒
@@ -855,6 +866,28 @@ export const config = {
     blastTrauma: 0.6, // 爆炸時畫面震動
     shotTrauma: 0.08,
     panicRadius: 22, // 在城裡開槍：這個距離內的市民嚇跑（開槍本身不算犯罪，打到人才算）
+  },
+
+  // 核彈（weapons.types.nuke）：特效是 src/vfx/doomsdayMeteor.js（00GameDevs，MIT）。爆炸時：
+  // 坑洞半徑內的魔物（含 Boss）、市民與警察、樹、石頭、房屋、別人的車全部消失（打倒的魔物照樣給經驗金幣、不算犯罪、不收修繕費）；
+  // 公共建築（教堂、冒險者公會、非法商店、市政府）留著，坑洞在它們周圍保留原本的地面。坑洞一直留到重新載入頁面
+  nuke: {
+    screenFactor: 1.3, // 坑洞直徑 = 開火時畫面在主角那一排看得到的地面寬度 × 此值
+    minRadius: 12, // 坑洞半徑下限（手機直式畫面很窄）
+    maxRadius: 40,
+    maxRange: 110, // 落點最遠離主角多遠（點到地平線附近或天空時）
+    depthRatio: 0.22, // 坑深 = 半徑 × 此值
+    rimWidth: 0.25, // 坑緣隆起的寬度（半徑的比例）
+    rimHeight: 0.8, // 坑緣隆起高度（公尺）
+    protectMargin: 1.5, // 公共建築周圍保留原本地面的寬度
+    protectFalloff: 3.5, // 從保留的地面斜坡接到坑底的寬度（太寬的話坑旁邊有公共建築時整個坑會變淺）
+    groundColor: '#2e2620', // 坑裡燒焦的地面
+    groundBlend: 0.95,
+    speed: 2, // 特效播放速度（特效允許 0.25～2；2 倍時約 2.6 秒落地、4.25 秒爆炸、10 秒結束）
+    effectSizePerRadius: 1 / 14, // 特效大小 = 坑洞半徑 × 此值（特效允許 0.25～2）
+    quality: 'high', // 手機（觸控螢幕）自動用 mobileQuality
+    mobileQuality: 'medium',
+    trauma: 1, // 爆炸時畫面震動
   },
 
   // 魔物寶寶（6d）：在非法商店買，帶出門的那一隻會跟著你、自動打魔物（不打市民和警察，也不會受傷）。

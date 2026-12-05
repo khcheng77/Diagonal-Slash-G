@@ -270,6 +270,34 @@ export class BuildingSystem {
     this.dust.burst(group.pos.x, Math.max(group.pos.y - 0.5, 0.2), group.pos.z, group.extent, 14, 0.5);
   }
 
+  /** 公共建築（不可破壞）的佔地矩形：核彈坑在它們周圍保留原本的地面 */
+  protectedRects() {
+    return this.groups.filter((g) => !g.dynamic && g.indestructible && g.obstacle).map((g) => ({ ...g.obstacle }));
+  }
+
+  /** 核彈：中心在半徑內的房屋整棟消失（公共建築除外），不會修好。回傳炸掉幾棟 */
+  destroyInRadius(x, z, r) {
+    let n = 0;
+    for (const g of this.groups) {
+      if (g.dynamic || g.indestructible || !g.obstacle) continue;
+      const o = g.obstacle;
+      if (Math.hypot((o.minX + o.maxX) / 2 - x, (o.minZ + o.maxZ) / 2 - z) > r) continue;
+      for (const b of g.original ?? g.blocks) {
+        this.mesh.setMatrixAt(b.index, ZERO_MATRIX);
+        if (b.collider && this.physics) this.physics.world.removeCollider(b.collider, false);
+        b.collider = null;
+        b.hidden = true;
+      }
+      g.blocks = [];
+      g.original = null; // 不會修好
+      g.obstacle = null;
+      g.bounds.makeEmpty();
+      n++;
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    return n;
+  }
+
   /** 被切過的建築倒數修復（等切下來的碎塊都消失了才修） */
   _updateRepairs(dt) {
     if (config.building.repairTime <= 0) return;
