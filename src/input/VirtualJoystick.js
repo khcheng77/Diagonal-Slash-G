@@ -3,10 +3,24 @@ import { config } from '../config.js';
 /**
  * 手機虛擬搖桿。
  * - 只接受觸控／觸控筆（滑鼠留給之後的斬擊）
- * - 只在螢幕左側 config.input.touchSplit 比例內按下才會啟動
+ * - 固定在左下角，只有按在搖桿上（底座外擴 grabPadding）才會啟動；畫面其他地方都留給斬擊／開槍
  * - 以 pointerId 追蹤，只回應「抓住搖桿的那根手指」，其他手指不受影響
- * - 靜止時停在左下角；按下時底座移到手指位置（浮動搖桿，比較好按）
  */
+
+/** 搖桿底座中心（CSS px）。 */
+export function joystickCenter() {
+  const { radius, restMargin } = config.input.joystick;
+  return { x: restMargin + radius, y: window.innerHeight - restMargin - radius };
+}
+
+/** 這個觸控點是否按在搖桿上（斬擊、開槍輸入用來讓出這塊）。 */
+export function inJoystick(e) {
+  if (e.pointerType === 'mouse') return false;
+  const { radius, grabPadding } = config.input.joystick;
+  const c = joystickCenter();
+  return Math.hypot(e.clientX - c.x, e.clientY - c.y) <= radius + grabPadding;
+}
+
 export class VirtualJoystick {
   constructor(surface) {
     this.surface = surface;
@@ -63,25 +77,20 @@ export class VirtualJoystick {
   }
 
   _placeAtRest() {
-    const { radius, restMargin } = this.cfg;
-    this._setBase(restMargin + radius, window.innerHeight - restMargin - radius);
+    const c = joystickCenter();
+    this._setBase(c.x, c.y);
     this._setKnob(0, 0);
   }
 
   _onDown(e) {
     if (e.pointerType === 'mouse') return;
     if (this.pointerId !== null) return; // 已有手指在控制
-    if (e.clientX > window.innerWidth * config.input.touchSplit) return;
+    if (!inJoystick(e)) return;
 
     this.show();
     this.pointerId = e.pointerId;
     this.surface.setPointerCapture?.(e.pointerId);
-
-    // 浮動底座：夾在畫面內，避免底座超出邊界
-    const r = this.cfg.radius;
-    const x = Math.max(r, Math.min(e.clientX, window.innerWidth - r));
-    const y = Math.max(r, Math.min(e.clientY, window.innerHeight - r));
-    this._setBase(x, y);
+    this._placeAtRest();
     this.base.classList.add('active');
     this._update(e.clientX, e.clientY);
     e.preventDefault();

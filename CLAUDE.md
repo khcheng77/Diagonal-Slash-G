@@ -25,14 +25,14 @@
   - `renderer.setPixelRatio(Math.min(devicePixelRatio, config.render.maxPixelRatio))`，上限 2
 - **遊戲迴圈**：固定時間步長（fixed timestep）更新邏輯，渲染時插值；邏輯不要依賴幀率。
 - **輸入**：一律使用 Pointer Events，以 `pointerId` 區分多點觸控。
-  手機上左半螢幕負責移動搖桿，右半螢幕負責斬擊，兩者不可互相干擾。
+  手機上只有按在左下角搖桿上的手指負責移動（`VirtualJoystick.inJoystick`），畫面其他地方都是斬擊／開槍，兩者不可互相干擾。
 - **git**：每完成一個階段就 commit 一次，訊息清楚描述內容。
 - **發布**：使用者已授權直接發布，不需開 PR。在開發分支 commit 後，同時推送到開發分支與 `main`（`git push origin HEAD:main`）；推送到 `main` 時，GitHub Actions 會自動 build 並部署到 GitHub Pages：https://khcheng77.github.io/Diagonal-Slash-G/
 
 ## 分階段計畫（一次只做一階段，完成後停下等確認）
 
 1. **基礎**：專案初始化、平地＋光源＋天空、第三人稱方塊人＋鏡頭跟隨、WASD／虛擬搖桿、固定步長迴圈、FPS 顯示
-2. **怪物與斬擊**：怪物生成與追擊、碰撞扣血；拖曳／滑動畫出發光刀光（約 0.3 秒淡出）；螢幕空間線段與怪物投影包圍盒相交判定；clipping plane 切成兩半並飛開淡出；hit-stop 與畫面震動；左右半螢幕多點觸控分流
+2. **怪物與斬擊**：怪物生成與追擊、碰撞扣血；拖曳／滑動畫出發光刀光（約 0.3 秒淡出）；螢幕空間線段與怪物投影包圍盒相交判定；clipping plane 切成兩半並飛開淡出；hit-stop 與畫面震動；搖桿與斬擊多點觸控分流
 3. **成長系統**：經驗值、等級、血條、經驗條 HUD；等級影響斬擊長度、粗細、傷害、可連砍目標數；升級特效
 4. **村莊與建築**：模組化方塊建築；引入 Rapier；高等級斬擊平面把建築方塊分成兩群，上半部滑開倒下＋煙塵粒子
 5. **地圖與打磨**（拆成三個子階段）

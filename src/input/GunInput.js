@@ -1,10 +1,11 @@
 import { config } from '../config.js';
+import { inJoystick } from './VirtualJoystick.js';
 
 /**
- * 開槍輸入：和斬擊共用同一塊畫面（滑鼠左鍵／手機右側斬擊區），用「點擊」和「拖曳」區分。
+ * 開槍輸入：和斬擊共用同一塊畫面（滑鼠左鍵／手機上搖桿以外的地方），用「點擊」和「拖曳」區分。
  * - 點擊（tap）：按下到放開移動不超過 tapMaxMove px（而且不超過 tapMaxTime 秒，上限很寬）→ 一次開槍（放開的位置）
  * - 按住不動（hold）：超過 autoHoldDelay 秒還沒移動 → 連發武器持續開火（跟著指標位置）
- * 拖曳超過 tapMaxMove 就是斬擊，不會開槍。以 pointerId 追蹤，不影響左側的移動搖桿。
+ * 拖曳超過 tapMaxMove 就是斬擊，不會開槍。以 pointerId 追蹤，不影響移動搖桿。
  */
 export class GunInput {
   constructor(surface) {
@@ -18,7 +19,7 @@ export class GunInput {
 
   _accepts(e) {
     if (e.pointerType === 'mouse') return e.button === 0;
-    return e.clientX >= window.innerWidth * config.input.touchSplit;
+    return !inJoystick(e);
   }
 
   _onDown(e) {

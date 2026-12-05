@@ -1692,13 +1692,13 @@ export const config = {
   },
 
   input: {
-    // 觸控分區：螢幕左側這個比例為搖桿區，右側為斬擊區（滑鼠斬擊不受限）
-    touchSplit: 0.5,
+    // 觸控：只有按在搖桿上的手指控制移動，畫面其他地方都是斬擊／開槍
     joystick: {
       radius: 56, // 底座半徑（CSS px）
       knobRadius: 26,
       deadZone: 0.12, // 0..1
-      restMargin: 36, // 靜止時距左下角的距離（CSS px）
+      restMargin: 36, // 搖桿底座距左下角的距離（CSS px）
+      grabPadding: 24, // 按在底座外這麼多 px 內也算抓住搖桿（手指比較好按到）
     },
   },
 

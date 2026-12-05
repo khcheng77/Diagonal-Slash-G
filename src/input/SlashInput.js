@@ -1,7 +1,8 @@
 import { config } from '../config.js';
+import { inJoystick } from './VirtualJoystick.js';
 
 /**
- * 斬擊輸入：滑鼠左鍵拖曳（整個畫面）或手指滑動（螢幕右側斬擊區）。
+ * 斬擊輸入：滑鼠左鍵拖曳或手指滑動（整個畫面，搖桿上除外）。
  * - 以 pointerId 追蹤，每根手指是獨立的一筆劃，不會和搖桿互相干擾
  * - 產出兩種資料：
  *   1. segments：自上次 consume 以來的新線段（給 CombatSystem 判定）
@@ -23,8 +24,8 @@ export class SlashInput {
 
   _accepts(e) {
     if (e.pointerType === 'mouse') return e.button === 0;
-    // 觸控／觸控筆：只在右側斬擊區開始的手指才算
-    return e.clientX >= window.innerWidth * config.input.touchSplit;
+    // 觸控／觸控筆：按在搖桿上的手指留給搖桿，其他地方都能斬擊
+    return !inJoystick(e);
   }
 
   _onDown(e) {
